@@ -5,8 +5,7 @@
     "types": ["google-apps-script"],
     "outDir": "dist",
     "rootDir": "src",
-    "strict": true,
-    "noImplicitAny": true
+    "strict": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]

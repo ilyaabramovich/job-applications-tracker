@@ -88,7 +88,8 @@ function loadSheet(
  */
 function readSheetRows<TRow extends unknown[]>(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
-  numCols: TRow['length']
+  numCols: TRow['length'],
+  parseRow: (cells: unknown[]) => TRow
 ): TRow[] {
   const lastRow = sheet.getLastRow();
 
@@ -96,7 +97,63 @@ function readSheetRows<TRow extends unknown[]>(
     return [];
   }
 
-  return sheet.getRange(2, 1, lastRow - 1, numCols).getValues() as TRow[];
+  const cells: unknown[][] = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
+  return cells.map(parseRow);
+}
+
+function toCellString(value: unknown): string {
+  return value == null ? '' : String(value);
+}
+
+function toCellDate(value: unknown): SheetDate | string {
+  return value instanceof Date ? value : toCellString(value);
+}
+
+function toCellNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Converts raw cells into a typed row, matching each cell to its converter by column name.
+ */
+function parseCells<Names extends readonly string[], Shape extends Record<Names[number], unknown>>(
+  names: Names,
+  cells: unknown[],
+  convert: { [K in Names[number]]: (value: unknown) => Shape[K] }
+): RowOf<Names, Shape> {
+  // Cast is safe: element i comes from convert[names[i]], which is exactly what RowOf describes.
+  return names.map((name: Names[number], i) => convert[name](cells[i])) as RowOf<Names, Shape>;
+}
+
+function parseEmailLogRow(cells: unknown[]): EmailLogRow {
+  return parseCells<typeof EMAIL_LOG_COLUMN_NAMES, EmailLogShape>(EMAIL_LOG_COLUMN_NAMES, cells, {
+    DATE: toCellDate,
+    COMPANY: toCellString,
+    ROLE: toCellString,
+    SUBJECT: toCellString,
+    STATUS: toCellString,
+    SENDER: toCellString,
+    LINK: toCellString,
+    THREAD_ID: toCellString,
+    KEY: toCellString,
+  });
+}
+
+function parseApplicationRow(cells: unknown[]): ApplicationRow {
+  return parseCells<typeof APPLICATIONS_COLUMN_NAMES, ApplicationShape>(APPLICATIONS_COLUMN_NAMES, cells, {
+    FIRST_DATE: toCellDate,
+    LATEST_DATE: toCellDate,
+    COMPANY: toCellString,
+    ROLE: toCellString,
+    HIGHEST_STAGE: toCellString,
+    STATUS: toCellString,
+    MSG_COUNT: toCellNumber,
+    LATEST_SUBJECT: toCellString,
+    LINK: toCellString,
+    THREAD_ID: toCellString,
+    KEY: toCellString,
+  });
 }
 
 /**

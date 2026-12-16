@@ -10,11 +10,9 @@ type ColumnIndexMap<
  * Builds a frozen 0-based column index map (plus literal `TOTAL`) from an ordered column list.
  * Defined here because GAS evaluates top-level initializers per file before `utils.ts`.
  */
-function defineColumns<const T extends readonly string[]>(names: T): ColumnIndexMap<T> {
-  if (names.includes('TOTAL')) {
-    throw new Error("Column name 'TOTAL' is reserved.");
-  }
-
+function defineColumns<const T extends readonly string[]>(
+  names: T & ('TOTAL' extends T[number] ? "Column name 'TOTAL' is reserved." : unknown)
+): ColumnIndexMap<T> {
   const columns: Record<string, number> = { TOTAL: names.length };
   names.forEach((name, index) => {
     columns[name] = index;
@@ -23,9 +21,15 @@ function defineColumns<const T extends readonly string[]>(names: T): ColumnIndex
 }
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Email Log sheet.
+ * A mutable row tuple whose cell types follow `Names` order, looked up by name in `Shape`.
+ * Deriving rows from the column list means reordering columns can't desync the types.
  */
-const EMAIL_LOG_COLUMNS = defineColumns([
+type RowOf<Names extends readonly string[], Shape extends Record<Names[number], unknown>> = {
+  -readonly [I in keyof Names]: Shape[Names[I] & keyof Shape];
+};
+
+/** Ordered column names for the Email Log sheet. */
+const EMAIL_LOG_COLUMN_NAMES = [
   'DATE',       // Col A
   'COMPANY',    // Col B
   'ROLE',       // Col C
@@ -35,12 +39,15 @@ const EMAIL_LOG_COLUMNS = defineColumns([
   'LINK',       // Col G
   'THREAD_ID',  // Col H
   'KEY',        // Col I
-]);
+] as const;
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Applications sheet.
+ * 0-based array column indices (plus `TOTAL`) for the Email Log sheet.
  */
-const APPLICATIONS_COLUMNS = defineColumns([
+const EMAIL_LOG_COLUMNS = defineColumns(EMAIL_LOG_COLUMN_NAMES);
+
+/** Ordered column names for the Applications sheet. */
+const APPLICATIONS_COLUMN_NAMES = [
   'FIRST_DATE',     // Col A
   'LATEST_DATE',    // Col B
   'COMPANY',        // Col C
@@ -52,12 +59,15 @@ const APPLICATIONS_COLUMNS = defineColumns([
   'LINK',           // Col I
   'THREAD_ID',      // Col J
   'KEY',            // Col K
-]);
+] as const;
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Status History sheet.
+ * 0-based array column indices (plus `TOTAL`) for the Applications sheet.
  */
-const STATUS_HISTORY_COLUMNS = defineColumns([
+const APPLICATIONS_COLUMNS = defineColumns(APPLICATIONS_COLUMN_NAMES);
+
+/** Ordered column names for the Status History sheet. */
+const STATUS_HISTORY_COLUMN_NAMES = [
   'KEY',     // Col A
   'COMPANY',     // Col B
   'ROLE',        // Col C
@@ -65,7 +75,12 @@ const STATUS_HISTORY_COLUMNS = defineColumns([
   'TO_STATUS',   // Col E
   'DATE',        // Col F
   'SOURCE',      // Col G
-]);
+] as const;
+
+/**
+ * 0-based array column indices (plus `TOTAL`) for the Status History sheet.
+ */
+const STATUS_HISTORY_COLUMNS = defineColumns(STATUS_HISTORY_COLUMN_NAMES);
 
 /**
  * Ordered progression ranks for application statuses.
@@ -85,41 +100,47 @@ type ApplicationStatus = keyof typeof STAGE_RANK;
 type SheetDate = GoogleAppsScript.Base.Date | Date;
 type StatusHistorySource = 'Email Sync' | 'onEdit';
 
-type EmailLogRow = [
-  date: SheetDate | string,
-  company: string,
-  role: string,
-  subject: string,
-  status: ApplicationStatus,
-  sender: string,
-  link: string,
-  threadId: string,
-  key: string,
-];
+type EmailLogShape = {
+  DATE: SheetDate | string;
+  COMPANY: string;
+  ROLE: string;
+  SUBJECT: string;
+  /** Raw cell text: may be any user-typed value; validate with parseApplicationStatus. */
+  STATUS: string;
+  SENDER: string;
+  LINK: string;
+  THREAD_ID: string;
+  KEY: string;
+};
+type EmailLogRow = RowOf<typeof EMAIL_LOG_COLUMN_NAMES, EmailLogShape>;
 
-type ApplicationRow = [
-  firstDate: SheetDate | string,
-  latestDate: SheetDate | string,
-  company: string,
-  role: string,
-  highestStage: ApplicationStatus,
-  status: ApplicationStatus,
-  msgCount: number,
-  latestSubject: string,
-  link: string,
-  threadId: string,
-  key: string,
-];
+type ApplicationShape = {
+  FIRST_DATE: SheetDate | string;
+  LATEST_DATE: SheetDate | string;
+  COMPANY: string;
+  ROLE: string;
+  /** Raw cell text: may be any user-typed value; validate with parseApplicationStatus. */
+  HIGHEST_STAGE: string;
+  /** Raw cell text: may be any user-typed value; validate with parseApplicationStatus. */
+  STATUS: string;
+  MSG_COUNT: number;
+  LATEST_SUBJECT: string;
+  LINK: string;
+  THREAD_ID: string;
+  KEY: string;
+};
+type ApplicationRow = RowOf<typeof APPLICATIONS_COLUMN_NAMES, ApplicationShape>;
 
-type StatusHistoryRow = [
-  key: string,
-  company: string,
-  role: string,
-  fromStatus: string,
-  toStatus: string,
-  date: SheetDate | string,
-  source: StatusHistorySource,
-];
+type StatusHistoryShape = {
+  KEY: string;
+  COMPANY: string;
+  ROLE: string;
+  FROM_STATUS: string;
+  TO_STATUS: string;
+  DATE: SheetDate | string;
+  SOURCE: StatusHistorySource;
+};
+type StatusHistoryRow = RowOf<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>;
 
 type StatusRule = {
   /** The status returned if any rule condition matches. */

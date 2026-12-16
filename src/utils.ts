@@ -6,10 +6,11 @@ function parseApplicationStatus(
   value: unknown,
   fallback: ApplicationStatus = 'Applied'
 ): ApplicationStatus {
-  if (typeof value === 'string' && Object.prototype.hasOwnProperty.call(STAGE_RANK, value)) {
-    return value as ApplicationStatus;
-  }
-  return fallback;
+  return isApplicationStatus(value) ? value : fallback;
+}
+
+function isApplicationStatus(value: unknown): value is ApplicationStatus {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(STAGE_RANK, value);
 }
 
 /**

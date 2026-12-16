@@ -21,10 +21,11 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const toStatus = typeof value === 'string' ? value : String(value ?? '');
   if (!toStatus || toStatus === fromStatus) return;
 
-  const rowValues = sheet.getRange(row, 1, 1, APPLICATIONS_COLUMNS.KEY + 1).getValues()[0] as unknown[];
-  const company = String(rowValues[APPLICATIONS_COLUMNS.COMPANY] ?? '');
-  const role = String(rowValues[APPLICATIONS_COLUMNS.ROLE] ?? '');
-  const key = String(rowValues[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role));
+  const cells: unknown[] = sheet.getRange(row, 1, 1, APPLICATIONS_COLUMNS.TOTAL).getValues()[0];
+  const rowValues = parseApplicationRow(cells);
+  const company = rowValues[APPLICATIONS_COLUMNS.COMPANY];
+  const role = rowValues[APPLICATIONS_COLUMNS.ROLE];
+  const key = rowValues[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role);
 
   const historyRow: StatusHistoryRow = [
     key,

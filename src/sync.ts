@@ -119,25 +119,25 @@ function loadSyncState(
   logSheet: GoogleAppsScript.Spreadsheet.Sheet,
   applicationsSheet: GoogleAppsScript.Spreadsheet.Sheet
 ): SyncState {
-  const logData = readSheetRows<EmailLogRow>(logSheet, EMAIL_LOG_COLUMNS.TOTAL);
+  const logData = readSheetRows(logSheet, EMAIL_LOG_COLUMNS.TOTAL, parseEmailLogRow);
   const logByThreadId = new Map<string, TrackedRowEntry<EmailLogRow>>();
 
   logData.forEach((row, rowIndex) => {
-    const threadId = String(row[EMAIL_LOG_COLUMNS.THREAD_ID] ?? '');
+    const threadId = row[EMAIL_LOG_COLUMNS.THREAD_ID];
     if (threadId) {
       logByThreadId.set(threadId, { rowIndex, row });
     }
   });
 
-  const applicationsData = readSheetRows<ApplicationRow>(applicationsSheet, APPLICATIONS_COLUMNS.TOTAL);
+  const applicationsData = readSheetRows(applicationsSheet, APPLICATIONS_COLUMNS.TOTAL, parseApplicationRow);
   const applicationByKey = new Map<string, TrackedRowEntry<ApplicationRow>>();
   const applicationByThreadId = new Map<string, TrackedRowEntry<ApplicationRow>>();
 
   applicationsData.forEach((row, rowIndex) => {
-    const company = String(row[APPLICATIONS_COLUMNS.COMPANY] ?? '');
-    const role = String(row[APPLICATIONS_COLUMNS.ROLE] ?? '');
-    const key = String(row[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role)).toLowerCase();
-    const threadId = String(row[APPLICATIONS_COLUMNS.THREAD_ID] ?? '');
+    const company = row[APPLICATIONS_COLUMNS.COMPANY];
+    const role = row[APPLICATIONS_COLUMNS.ROLE];
+    const key = (row[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role)).toLowerCase();
+    const threadId = row[APPLICATIONS_COLUMNS.THREAD_ID];
     const entry: TrackedRowEntry<ApplicationRow> = { rowIndex, row };
 
     if (key) applicationByKey.set(key, entry);
@@ -178,13 +178,8 @@ function detectThreadStatus(messages: GoogleAppsScript.Gmail.GmailMessage[]): Ap
  */
 function toTimestampMs(value: unknown): number {
   if (value instanceof Date) return value.getTime();
-  if (
-    typeof value === 'object' &&
-    value !== null &&
-    'getTime' in value &&
-    typeof (value as { getTime: unknown }).getTime === 'function'
-  ) {
-    return (value as GoogleAppsScript.Base.Date).getTime();
+  if (typeof value === 'object' && value !== null && 'getTime' in value && typeof value.getTime === 'function') {
+    return Number(value.getTime());
   }
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value === 'string' && value.trim()) {
@@ -283,9 +278,9 @@ function processThread(
       : 0;
 
   applyApplicationUpdate(state, existingApplication, {
-    key: String(logRow[EMAIL_LOG_COLUMNS.KEY] ?? ''),
-    company: String(logRow[EMAIL_LOG_COLUMNS.COMPANY] ?? ''),
-    role: String(logRow[EMAIL_LOG_COLUMNS.ROLE] ?? ''),
+    key: logRow[EMAIL_LOG_COLUMNS.KEY],
+    company: logRow[EMAIL_LOG_COLUMNS.COMPANY],
+    role: logRow[EMAIL_LOG_COLUMNS.ROLE],
     status,
     firstDate,
     latestDate,
@@ -329,7 +324,7 @@ function applyApplicationUpdate(
   }
 
   if (messageDelta > 0) {
-    r[APPLICATIONS_COLUMNS.MSG_COUNT] = Number(r[APPLICATIONS_COLUMNS.MSG_COUNT] || 0) + messageDelta;
+    r[APPLICATIONS_COLUMNS.MSG_COUNT] = r[APPLICATIONS_COLUMNS.MSG_COUNT] + messageDelta;
   }
 
   if (entry.rowIndex !== null) {
@@ -337,10 +332,10 @@ function applyApplicationUpdate(
   }
   state.applicationByThreadId.set(threadId, entry);
 
-  const effectiveCompany = details.company || String(r[APPLICATIONS_COLUMNS.COMPANY] ?? '');
-  const effectiveRole = details.role || String(r[APPLICATIONS_COLUMNS.ROLE] ?? '');
+  const effectiveCompany = details.company || r[APPLICATIONS_COLUMNS.COMPANY];
+  const effectiveRole = details.role || r[APPLICATIONS_COLUMNS.ROLE];
   const effectiveKey =
-    details.key || String(r[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(effectiveCompany, effectiveRole));
+    details.key || r[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(effectiveCompany, effectiveRole);
 
   if (status !== 'Applied' && oldStatus !== status) {
     state.newStatusHistoryRows.push([
