@@ -1,6 +1,12 @@
 /** Script property holding the Last sync time, in epoch ms. */
 const LAST_SYNC_PROPERTY = 'LAST_SYNC_MS';
 
+/**
+ * How long a Sync run reads Threads before it stops and writes what it has.
+ * Apps Script kills a run at 6 min, so this leaves room for the sheet reads and writes around it.
+ */
+const SYNC_TIME_BUDGET_MS = 4 * 60_000;
+
 type SyncRun = {
   changes: MergeResult;
   /** The Last sync time to store for the next Sync run. */
@@ -16,12 +22,21 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
   // Oldest first, so FIRST_DATE, LATEST_DATE and Status History stay chronological.
   const threads = listThreadsSince(lastSyncMs).reverse();
   const loggedThreadIds = new Set(existing.emailLog.map((row) => row[EMAIL_LOG_COLUMNS.THREAD_ID]));
+  const deadlineMs = Date.now() + SYNC_TIME_BUDGET_MS;
 
   const updates: ThreadUpdate[] = [];
   let nextSyncMs = lastSyncMs;
   let skipped = 0;
 
-  for (const thread of threads) {
+  for (let i = 0; i < threads.length; i++) {
+    // Out of time: keep what's read. Threads go oldest first, so nextSyncMs is a safe checkpoint
+    // and the next Sync run picks up the rest.
+    if (Date.now() > deadlineMs) {
+      Logger.log(`WARN: runSync: time budget used, ${threads.length - i} thread(s) left for the next run`);
+      break;
+    }
+
+    const thread = threads[i];
     const threadId = thread.getId();
     const isLogged = loggedThreadIds.has(threadId);
     const lastMessageMs = thread.getLastMessageDate()?.getTime() ?? 0;
