@@ -90,52 +90,67 @@ function keepStatusEditsMadeDuringSync(
 }
 
 /**
- * Synchronizes labeled Gmail job-application threads into the Email Log,
- * Applications, and Status History sheets. Holds the script lock and stores the Last sync time.
+ * Runs `fn` holding the script lock. Returns false, without running it, if the lock stays busy.
  */
-function syncApplications(): void {
+function withScriptLock(caller: string, fn: () => void): boolean {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10_000)) {
-    Logger.log('WARN: syncApplications: another sync holds the lock, skipping run');
-    return;
+    Logger.log(`WARN: ${caller}: another sync holds the lock, skipping run`);
+    return false;
   }
 
   try {
-    const emailLogTable = openTable(EMAIL_LOG_TABLE);
-    const applicationsTable = openTable(APPLICATIONS_TABLE);
-    const statusHistoryTable = openTable(STATUS_HISTORY_TABLE);
-
-    const props = PropertiesService.getScriptProperties();
-    const lastSyncMs = Number(props.getProperty(LAST_SYNC_PROPERTY) || 0);
-
-    const applications = applicationsTable.read();
-    const { changes, nextSyncMs, stats } = runSync(
-      { emailLog: emailLogTable.read(), applications },
-      lastSyncMs,
-    );
-
-    Logger.log(
-      `syncApplications: processed ${stats.processed}, skipped ${stats.skipped} unchanged; ` +
-        `email log +${changes.emailLog.appended.length}/~${changes.emailLog.updated.size}, ` +
-        `applications +${changes.applications.appended.length}/~${changes.applications.updated.size}, ` +
-        `status history +${changes.statusHistory.length}`,
-    );
-
-    keepStatusEditsMadeDuringSync(changes.applications.updated, applications, applicationsTable.read());
-    // Email Log last: a logged Thread counts as processed, so if an earlier write fails the next
-    // Sync run redoes the Thread rather than skipping its Application.
-    applicationsTable.write(changes.applications);
-    statusHistoryTable.append(changes.statusHistory);
-    emailLogTable.write(changes.emailLog);
-
-    if (nextSyncMs > lastSyncMs) {
-      props.setProperty(LAST_SYNC_PROPERTY, String(nextSyncMs));
-      Logger.log(`syncApplications: ${LAST_SYNC_PROPERTY} -> ${new Date(nextSyncMs).toISOString()}`);
-    }
+    fn();
+    return true;
   } catch (err) {
-    Logger.log('ERROR: syncApplications failed: %s', err instanceof Error ? err.stack : err);
+    Logger.log('ERROR: %s failed: %s', caller, err instanceof Error ? err.stack : err);
     throw err;
   } finally {
     lock.releaseLock();
+  }
+}
+
+/**
+ * Synchronizes labeled Gmail job-application threads into the Email Log,
+ * Applications, and Status History sheets. Holds the script lock.
+ */
+function syncApplications(): void {
+  withScriptLock('syncApplications', syncApplicationsLocked);
+}
+
+/**
+ * The Sync run's reads and writes, and storing the Last sync time. Caller must hold the script lock.
+ */
+function syncApplicationsLocked(): void {
+  const emailLogTable = openTable(EMAIL_LOG_TABLE);
+  const applicationsTable = openTable(APPLICATIONS_TABLE);
+  const statusHistoryTable = openTable(STATUS_HISTORY_TABLE);
+
+  const props = PropertiesService.getScriptProperties();
+  const lastSyncMs = Number(props.getProperty(LAST_SYNC_PROPERTY) || 0);
+
+  const applications = applicationsTable.read();
+  const { changes, nextSyncMs, stats } = runSync(
+    { emailLog: emailLogTable.read(), applications },
+    lastSyncMs,
+  );
+
+  Logger.log(
+    `syncApplications: processed ${stats.processed}, skipped ${stats.skipped} unchanged; ` +
+      `email log +${changes.emailLog.appended.length}/~${changes.emailLog.updated.size}, ` +
+      `applications +${changes.applications.appended.length}/~${changes.applications.updated.size}, ` +
+      `status history +${changes.statusHistory.length}`,
+  );
+
+  keepStatusEditsMadeDuringSync(changes.applications.updated, applications, applicationsTable.read());
+  // Email Log last: a logged Thread counts as processed, so if an earlier write fails the next
+  // Sync run redoes the Thread rather than skipping its Application.
+  applicationsTable.write(changes.applications);
+  statusHistoryTable.append(changes.statusHistory);
+  emailLogTable.write(changes.emailLog);
+
+  if (nextSyncMs > lastSyncMs) {
+    props.setProperty(LAST_SYNC_PROPERTY, String(nextSyncMs));
+    Logger.log(`syncApplications: ${LAST_SYNC_PROPERTY} -> ${new Date(nextSyncMs).toISOString()}`);
   }
 }
