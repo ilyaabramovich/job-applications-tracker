@@ -33,11 +33,14 @@ Open the sheet → **Extensions → Apps Script**. Copy the script ID from **Pro
 ```sh
 pnpm install
 pnpm exec clasp login
+cp .clasp.json.example .clasp.json
 # put your script ID in .clasp.json → "scriptId"
 pnpm push
 ```
 
 `pnpm push` compiles `src/` to `dist/` and uploads it.
+
+Set `timeZone` in [src/appsscript.json](src/appsscript.json) to yours (it is `Asia/Jerusalem`). Dates in the sheet use it.
 
 ### 4. Trigger
 

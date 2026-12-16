@@ -1,3 +1,6 @@
+/** Script property holding the Last sync time, in epoch ms. */
+const LAST_SYNC_PROPERTY = 'LAST_SYNC_MS';
+
 type SyncRun = {
   changes: MergeResult;
   /** The Last sync time to store for the next Sync run. */
@@ -88,7 +91,7 @@ function syncApplications(): void {
     const statusHistoryTable = openTable(STATUS_HISTORY_TABLE);
 
     const props = PropertiesService.getScriptProperties();
-    const lastSyncMs = Number(props.getProperty('LAST_SYNC_MS') || 0);
+    const lastSyncMs = Number(props.getProperty(LAST_SYNC_PROPERTY) || 0);
 
     const applications = applicationsTable.read();
     const { changes, nextSyncMs, stats } = runSync(
@@ -109,8 +112,8 @@ function syncApplications(): void {
     statusHistoryTable.append(changes.statusHistory);
 
     if (nextSyncMs > lastSyncMs) {
-      props.setProperty('LAST_SYNC_MS', String(nextSyncMs));
-      Logger.log(`syncApplications: LAST_SYNC_MS -> ${new Date(nextSyncMs).toISOString()}`);
+      props.setProperty(LAST_SYNC_PROPERTY, String(nextSyncMs));
+      Logger.log(`syncApplications: ${LAST_SYNC_PROPERTY} -> ${new Date(nextSyncMs).toISOString()}`);
     }
   } catch (err) {
     Logger.log('ERROR: syncApplications failed: %s', err instanceof Error ? err.stack : err);

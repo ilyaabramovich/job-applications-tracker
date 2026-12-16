@@ -16,6 +16,6 @@ function fullResync(): void {
       sheet.getRange(FIRST_DATA_ROW, 1, lastRow - FIRST_DATA_ROW + 1, sheet.getMaxColumns()).clearContent();
     }
   }
-  PropertiesService.getScriptProperties().deleteProperty('LAST_SYNC_MS');
+  PropertiesService.getScriptProperties().deleteProperty(LAST_SYNC_PROPERTY);
   syncApplications();
 }

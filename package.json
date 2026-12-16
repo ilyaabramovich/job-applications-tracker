@@ -1,17 +1,24 @@
 {
   "name": "job-applications-tracker",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Google Apps Script that turns labelled Gmail job-application threads into a Google Sheet tracker",
   "scripts": {
     "build": "rm -rf dist && tsc && cp src/appsscript.json dist/ && (cp src/*.html dist/ 2>/dev/null || true)",
     "push": "pnpm build && clasp push --force",
     "watch": "clasp push --watch",
     "pull": "clasp pull",
-    "open": "clasp open-script"
+    "open": "clasp open-script",
+    "format": "prettier --write src",
+    "format:check": "prettier --check src"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "google-apps-script",
+    "gmail",
+    "google-sheets",
+    "job-search",
+    "typescript"
+  ],
+  "author": "Ilya Abramovich",
   "license": "ISC",
   "devEngines": {
     "packageManager": {
@@ -22,7 +29,9 @@
   },
   "type": "module",
   "devDependencies": {
+    "@google/clasp": "^3.4.1",
     "@types/google-apps-script": "^2.0.18",
+    "prettier": "^3.10.3",
     "typescript": "^7.0.2"
   }
 }
