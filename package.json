@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "rm -rf dist && tsc && cp src/appsscript.json dist/ && cp src/*.html dist/ 2>/dev/null || true",
+    "build": "rm -rf dist && tsc && cp src/appsscript.json dist/ && (cp src/*.html dist/ 2>/dev/null || true)",
     "push": "pnpm build && clasp push --force",
     "watch": "clasp push --watch",
     "pull": "clasp pull",
