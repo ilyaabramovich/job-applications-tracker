@@ -205,7 +205,7 @@ const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = [
  * Extracts a role title from an email's subject and body text using a
  * prioritized set of extraction rules.
  */
-function extractRole(subject?: string | null, bodyText?: string | null): string {
+function extractRole(subject: string, bodyText: string): string {
   const sources = {
     subject: normalizeWhitespace(subject),
     body: normalizeWhitespace(bodyText),
@@ -245,7 +245,7 @@ function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
  * Detects the current job application status from email or message text.
  * Defaults to 'Applied' when no rule matches.
  */
-function detectStatus(text?: string | null): ApplicationStatus {
+function detectStatus(text: string): ApplicationStatus {
   const normalized = normalizeWhitespace(text)
     .replace(REGEX.normalize.curlySingleQuotes, "'")
     .toLowerCase();
@@ -263,14 +263,14 @@ function detectStatus(text?: string | null): ApplicationStatus {
  * Extracts a company name from an email's sender and subject lines using a
  * prioritized fallback chain: subject lines -> sender display name -> email domain.
  */
-function extractCompany(sender?: string | null, subject?: string | null): string {
-  const normalizedSender = normalizeWhitespace(sender);
-  const normalizedSubject = normalizeWhitespace(subject);
+function extractCompany(sender: string, subject: string): string {
+  sender = normalizeWhitespace(sender);
+  subject = normalizeWhitespace(subject);
 
   const company =
-    extractCompanyFromSubject(normalizedSubject) ||
-    extractCompanyFromDisplayName(normalizedSender) ||
-    extractCompanyFromDomain(normalizedSender);
+    extractCompanyFromSubject(subject) ||
+    extractCompanyFromDisplayName(sender) ||
+    extractCompanyFromDomain(sender);
 
   return company ? resolveKnownCompany(company) : '';
 }
@@ -373,8 +373,6 @@ function formatCompanySlug(slug: string): string {
 /**
  * Collapses whitespace runs and trims leading/trailing spaces.
  */
-function normalizeWhitespace(value?: string | null): string {
-  if (!value) return '';
-  
+function normalizeWhitespace(value: string): string {
   return value.replace(REGEX.normalize.whitespaceRun, ' ').trim();
 }

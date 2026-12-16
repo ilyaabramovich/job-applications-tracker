@@ -36,7 +36,7 @@ function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSna
   const sender = (firstMessage.getFrom() || '').trim();
   const bodyForRole =
     firstMessage === latestMessage
-      ? firstMessage.getPlainBody()
+      ? firstMessage.getPlainBody() || ''
       : `${firstMessage.getPlainBody() || ''} ${latestMessage.getPlainBody() || ''}`;
 
   return {
