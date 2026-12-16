@@ -41,7 +41,11 @@ type MergeLedger = MergeResult & {
   applicationByThreadId: Map<string, TrackedRow<ApplicationRow>>;
 };
 
-type ApplicationUpdate = ThreadSnapshot & { messageDelta: number };
+type ApplicationUpdate = Omit<ThreadSnapshot, 'status'> & {
+  messageDelta: number;
+  /** The Thread's new Status, or `null` if its Status didn't change (so a manual edit stands). */
+  status: ApplicationStatus | null;
+};
 
 /**
  * Application merge: folds Thread snapshots (oldest first) into the existing Email Log and
@@ -117,19 +121,31 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
   ledger.emailLog.appended.push(emailLogRow);
   ledger.emailLogByThreadId.set(snapshot.threadId, { rowIndex: null, row: emailLogRow });
 
+  // A new Thread starts at 'Applied', so only a later Status counts as a change.
+  const threadStatus = snapshot.status === 'Applied' ? null : snapshot.status;
   const application = findApplication(ledger, snapshot.company, snapshot.role, snapshot.threadId);
   if (application) {
-    applyApplicationUpdate(ledger, application, { ...snapshot, messageDelta: snapshot.messageDates.length });
+    applyApplicationUpdate(ledger, application, {
+      ...snapshot,
+      status: threadStatus,
+      messageDelta: snapshot.messageDates.length,
+    });
     return;
   }
+
+  const { status, highestStage, transition } = transitionStatus(
+    { status: 'Applied', highestStage: 'Applied' },
+    snapshot.status,
+    'Email Sync'
+  );
 
   const applicationRow = toApplicationRow({
     FIRST_DATE: snapshot.firstDate,
     LATEST_DATE: snapshot.latestDate,
     COMPANY: snapshot.company,
     ROLE: snapshot.role,
-    HIGHEST_STAGE: pickHigherStage('Applied', snapshot.status),
-    STATUS: snapshot.status,
+    HIGHEST_STAGE: highestStage,
+    STATUS: status,
     MESSAGE_COUNT: snapshot.messageDates.length,
     LATEST_SUBJECT: snapshot.latestSubject,
     LINK: snapshot.link,
@@ -142,9 +158,7 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
   if (key) ledger.applicationByKey.set(key, newApplication);
   ledger.applicationByThreadId.set(snapshot.threadId, newApplication);
 
-  if (snapshot.status !== 'Applied') {
-    recordStatusChange(ledger, snapshot.company, snapshot.role, 'Applied', snapshot.status, snapshot.latestDate);
-  }
+  if (transition) recordStatusTransition(ledger, snapshot.company, snapshot.role, transition, snapshot.latestDate);
 }
 
 /**
@@ -166,7 +180,8 @@ function mergeKnownThread(
     emailLogRow[EMAIL_LOG_COLUMNS.SUBJECT] = snapshot.latestSubject;
     emailLogChanged = true;
   }
-  if (snapshot.status !== fromStatus && canReplaceStatus(fromStatus, snapshot.status)) {
+  const threadStatusChanged = snapshot.status !== fromStatus && canReplaceStatus(fromStatus, snapshot.status);
+  if (threadStatusChanged) {
     emailLogRow[EMAIL_LOG_COLUMNS.STATUS] = snapshot.status;
     emailLogChanged = true;
   }
@@ -180,7 +195,13 @@ function mergeKnownThread(
   const messageDelta =
     lastSyncMs > 0 ? snapshot.messageDates.filter((date) => date.getTime() > lastSyncMs).length : 0;
 
-  applyApplicationUpdate(ledger, application, { ...snapshot, company, role, messageDelta });
+  applyApplicationUpdate(ledger, application, {
+    ...snapshot,
+    company,
+    role,
+    status: threadStatusChanged ? snapshot.status : null,
+    messageDelta,
+  });
 }
 
 /**
@@ -192,8 +213,6 @@ function applyApplicationUpdate(
   update: ApplicationUpdate
 ): void {
   const row = application.row;
-  const fromStatus = parseApplicationStatus(row[APPLICATIONS_COLUMNS.STATUS]);
-  const currentHighest = parseApplicationStatus(row[APPLICATIONS_COLUMNS.HIGHEST_STAGE]);
   const { status, firstDate, latestDate, latestSubject, link, threadId, messageDelta } = update;
 
   const existingFirstMs = toTimestampMs(row[APPLICATIONS_COLUMNS.FIRST_DATE]);
@@ -208,12 +227,6 @@ function applyApplicationUpdate(
     row[APPLICATIONS_COLUMNS.THREAD_ID] = threadId;
   }
 
-  row[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = pickHigherStage(currentHighest, status);
-
-  if (canReplaceStatus(fromStatus, status)) {
-    row[APPLICATIONS_COLUMNS.STATUS] = status;
-  }
-
   if (messageDelta > 0) {
     row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] = row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] + messageDelta;
   }
@@ -221,32 +234,43 @@ function applyApplicationUpdate(
   markChanged(ledger.applications, application);
   ledger.applicationByThreadId.set(threadId, application);
 
-  if (status !== 'Applied' && fromStatus !== status) {
-    recordStatusChange(
+  if (!status) return;
+
+  const next = transitionStatus(
+    {
+      status: parseApplicationStatus(row[APPLICATIONS_COLUMNS.STATUS]),
+      highestStage: parseApplicationStatus(row[APPLICATIONS_COLUMNS.HIGHEST_STAGE]),
+    },
+    status,
+    'Email Sync'
+  );
+  row[APPLICATIONS_COLUMNS.STATUS] = next.status;
+  row[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = next.highestStage;
+
+  if (next.transition) {
+    recordStatusTransition(
       ledger,
       update.company || row[APPLICATIONS_COLUMNS.COMPANY],
       update.role || row[APPLICATIONS_COLUMNS.ROLE],
-      fromStatus,
-      status,
+      next.transition,
       latestDate
     );
   }
 }
 
-function recordStatusChange(
+function recordStatusTransition(
   ledger: MergeLedger,
   company: string,
   role: string,
-  fromStatus: ApplicationStatus,
-  toStatus: ApplicationStatus,
+  transition: NonNullable<StatusTransitionResult['transition']>,
   date: SheetDate
 ): void {
   ledger.statusHistory.push(
     toStatusHistoryRow({
       COMPANY: company,
       ROLE: role,
-      FROM_STATUS: fromStatus,
-      TO_STATUS: toStatus,
+      FROM_STATUS: transition.fromStatus,
+      TO_STATUS: transition.toStatus,
       DATE: date,
       SOURCE: 'Email Sync',
     })

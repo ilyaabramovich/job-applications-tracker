@@ -40,3 +40,29 @@ function pickHigherStage(
 function canReplaceStatus(fromStatus: ApplicationStatus, toStatus: ApplicationStatus): boolean {
   return toStatus !== 'Applied' || fromStatus === 'Applied';
 }
+
+type ApplicationStatusFields = { status: ApplicationStatus; highestStage: ApplicationStatus };
+
+type StatusTransitionResult = ApplicationStatusFields & {
+  /** The Status transition to record in Status History, or `null` if the Status didn't change. */
+  transition: { fromStatus: ApplicationStatus; toStatus: ApplicationStatus } | null;
+};
+
+/**
+ * Moves an Application towards `toStatus` and returns its new Status and Highest stage.
+ * A manual edit always wins; an Email Sync never replaces a later Status with 'Applied'.
+ */
+function transitionStatus(
+  current: ApplicationStatusFields,
+  toStatus: ApplicationStatus,
+  source: StatusHistorySource
+): StatusTransitionResult {
+  const allowed = source === 'Manual Edit' || canReplaceStatus(current.status, toStatus);
+  const status = allowed ? toStatus : current.status;
+
+  return {
+    status,
+    highestStage: pickHigherStage(current.highestStage, status),
+    transition: status === current.status ? null : { fromStatus: current.status, toStatus: status },
+  };
+}
