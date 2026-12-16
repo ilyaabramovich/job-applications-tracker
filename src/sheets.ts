@@ -15,7 +15,7 @@ function writeUpdatedRows<TRow extends unknown[]>(
     const rows: TRow[] = [];
     for (let i = start; i <= end; i++) {
       const row = updated.get(i);
-      if (row) rows.push(row);
+      if (row) rows.push(escapeFormulaCells(row));
     }
     sheet.getRange(start + headerOffset, 1, rows.length, numCols).setValues(rows);
   }
@@ -149,5 +149,15 @@ function appendRows<TRow extends unknown[]>(
     return;
   }
 
-  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, numCols).setValues(rows);
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, numCols).setValues(rows.map(escapeFormulaCells));
+}
+
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+
+/**
+ * Prefixes `'` to string cells Sheets would parse as formulas, so email-derived text
+ * (subjects, senders, names) is always stored as plain text. Every sheet write must go through this.
+ */
+function escapeFormulaCells<TRow extends unknown[]>(row: TRow): TRow {
+  return row.map((cell) => (typeof cell === 'string' && FORMULA_TRIGGER.test(cell) ? `'${cell}` : cell)) as TRow;
 }

@@ -36,6 +36,6 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   ];
 
   const historySheet = loadSheet(SHEETS.statusHistory);
-  historySheet.appendRow(historyRow);
+  historySheet.appendRow(escapeFormulaCells(historyRow));
   Logger.log(`onEdit: "${company} | ${role}" ${fromStatus} -> ${toStatus}`);
 }
