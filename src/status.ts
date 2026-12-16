@@ -1,4 +1,19 @@
 /**
+ * Ordered progression ranks for application statuses.
+ * Terminal/non-progressive statuses (e.g. 'Rejected') rank below 'Applied' (1)
+ * so they never overwrite a previously reached stage.
+ */
+const STATUS_RANK = Object.freeze({
+  Rejected: 0,
+  Applied: 1,
+  Hold: 2,
+  Interview: 3,
+  Offer: 4,
+});
+
+type ApplicationStatus = keyof typeof STATUS_RANK;
+
+/**
  * Validates an unknown cell value against STATUS_RANK, returning it as an
  * ApplicationStatus or falling back to 'Applied' if unrecognized.
  */
@@ -21,25 +36,7 @@ function pickHigherStage(
   return STATUS_RANK[candidate] > STATUS_RANK[current] ? candidate : current;
 }
 
-/**
- * Builds the in-memory Application key used to merge threads into one application.
- * Computed on demand, never stored, so edits to company/role take effect next sync.
- * (e.g., "acme corp | software engineer")
- */
-function buildApplicationKey(company: string, role: string): string {
-  return [company, role]
-    .map(val => normalizeWhitespace(val))
-    .filter(Boolean)
-    .join(' | ')
-    .toLowerCase();
-}
-
-
-/**
- * Collapses whitespace runs and trims leading/trailing spaces.
- */
-function normalizeWhitespace(value?: string | null): string {
-  if (!value) return '';
-  
-  return value.replace(REGEX.normalize.whitespaceRun, ' ').trim();
+/** A detected 'Applied' never overwrites a later Status. */
+function canReplaceStatus(fromStatus: ApplicationStatus, toStatus: ApplicationStatus): boolean {
+  return toStatus !== 'Applied' || fromStatus === 'Applied';
 }

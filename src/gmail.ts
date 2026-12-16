@@ -1,3 +1,5 @@
+const LABEL_NAME = 'Job-Applications';
+const THREADS_PAGE_SIZE = 500;
 const SEARCH_OVERLAP_SECONDS = 300;
 
 /**

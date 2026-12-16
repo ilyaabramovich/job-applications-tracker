@@ -103,11 +103,6 @@ function markChanged<TRow>(table: TableChanges<TRow>, entry: TrackedRow<TRow>): 
   if (entry.rowIndex !== null) table.updated.set(entry.rowIndex, entry.row);
 }
 
-/** A detected 'Applied' never overwrites a later Status. */
-function canReplaceStatus(fromStatus: ApplicationStatus, toStatus: ApplicationStatus): boolean {
-  return toStatus !== 'Applied' || fromStatus === 'Applied';
-}
-
 function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
   const emailLogRow = toEmailLogRow({
     DATE: snapshot.latestDate,
@@ -259,17 +254,14 @@ function recordStatusChange(
 }
 
 /**
- * Converts a sheet cell value (Date, timestamp, or date string) to epoch milliseconds.
+ * Builds the in-memory Application key used to merge threads into one application.
+ * Computed on demand, never stored, so edits to company/role take effect next sync.
+ * (e.g., "acme corp | software engineer")
  */
-function toTimestampMs(value: unknown): number {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'object' && value !== null && 'getTime' in value && typeof value.getTime === 'function') {
-    return Number(value.getTime());
-  }
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Date.parse(value);
-    return Number.isNaN(parsed) ? 0 : parsed;
-  }
-  return 0;
+function buildApplicationKey(company: string, role: string): string {
+  return [company, role]
+    .map(val => normalizeWhitespace(val))
+    .filter(Boolean)
+    .join(' | ')
+    .toLowerCase();
 }
