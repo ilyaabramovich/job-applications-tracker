@@ -3,13 +3,13 @@
  * Terminal/non-progressive statuses (e.g. 'Rejected') rank below 'Applied' (1)
  * so they never overwrite a previously reached stage.
  */
-const STATUS_RANK = Object.freeze({
+const STATUS_RANK = {
   Rejected: 0,
   Applied: 1,
   Hold: 2,
   Interview: 3,
   Offer: 4,
-});
+} as const;
 
 type ApplicationStatus = keyof typeof STATUS_RANK;
 

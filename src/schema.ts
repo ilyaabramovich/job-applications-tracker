@@ -121,11 +121,11 @@ type StatusHistoryShape = {
 };
 type StatusHistoryRow = RowOf<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>;
 
-const SHEETS = Object.freeze({
+const SHEETS = {
   emailLog: 'Email Log',
   applications: 'Applications',
   statusHistory: 'Status History'
-});
+} as const;
 
 function toCellString(value: unknown): string {
   return value == null ? '' : String(value);

@@ -16,7 +16,7 @@ type StatusRule = {
     }
 );
 
-const GENERIC_SENDER_DOMAINS: readonly string[] = Object.freeze([
+const GENERIC_SENDER_DOMAINS: readonly string[] = [
   'greenhouse-mail.io',
   'ashbyhq.com',
   'lever.co',
@@ -29,7 +29,7 @@ const GENERIC_SENDER_DOMAINS: readonly string[] = Object.freeze([
   'manatal.com',
   'rippling.com',
   'gmail.com'
-]);
+];
 
 const IGNORED_DOMAIN_TOKENS: ReadonlySet<string> = new Set([
   'no-reply', 'noreply', 'mail', 'careers', 'joinus', 'hire',
@@ -55,14 +55,14 @@ const KNOWN_COMPANIES: ReadonlyMap<string, string> = new Map([
   ['blackrabbit', 'Black Rabbit']
 ]);
 
-// Pre-compiled Frozen Regex Groups
-const REGEX = Object.freeze({
-  normalize: Object.freeze({
+// Pre-compiled regex groups
+const REGEX = {
+  normalize: {
     whitespaceRun: /\s+/g,
     curlySingleQuotes: /[’‘]/g,
     edgePunctuation: /^[,.\-–—:|!?\s]+|[,.\-–—:|!?\s]+$/g,
-  }),
-  role: Object.freeze({
+  },
+  role: {
     trailingDashSuffix: /\s+(?:[-–—])\s+(?![^(]*\)).*$/,
     mergedTitleAtSuffix: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer)at\b.*/i,
     titleKeywords: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer|devops|sre|fullstack|full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|ai|ml)\b/i,
@@ -73,28 +73,28 @@ const REGEX = Object.freeze({
     bodyApplication: /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
     bodyThanksForApplying: /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
     bodyReceivedApplication: /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i
-  }),
-  company: Object.freeze({
-    subjectPatterns: Object.freeze([
+  },
+  company: {
+    subjectPatterns: [
       /(?:\bat\b|@)\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,40}?)(?:\s*[-|!?.]|$)/i,
       /\b(?:applying|applied|application)\s+to\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i,
       /\byour application for\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i
-    ]),
+    ],
     nonCompanyPhrases: /^(?:our|the|your|my|this|that|a|an)\b|\b(?:team|department|call|chat|meeting|interview|schedule)\b/i,
     publicSuffix: /\.(?:co|com|org|net|gov|edu)\.[a-z]{2}$|\.[a-z]{2,}$/,
     comeetSubdomain: /^([^.]+)\.comeet-notifications\.com$/,
     slugSeparators: /[-_\s]+/
-  }),
-  sender: Object.freeze({
+  },
+  sender: {
     displayName: /^"?([^"<]+)"?\s*</,
     viaAtsSuffix: /\s*\(via\s+[^)]+\)\s*$/i,
     hiringTeamSuffix: /\s+hiring team$/i,
     genericDisplayName: /^(workable|no-reply|noreply|greenhouse|spark hire|via bob)$/i,
     hebrewOnly: /^[א-ת\s]+$/,
     angleBracketEmail: /<([^>]+)>/
-  }),
-  status: Object.freeze({
-    interviewSignals: Object.freeze([
+  },
+  status: {
+    interviewSignals: [
       /\b(?:invite|inviting)\s+you\s+(?:to|for)\s+(?:an?\s+)?interview\b/,
       /\bschedule\s+(?:your|an?|the)\s+(?:first|initial|intro|introductory|technical|hr|recruiter|phone|video)?\s*(?:interview|call|chat)\b(?!\s+(?:if|should|when)\b)/,
       /\b(?:book|pick|select|choose)\s+(?:a\s+)?(?:time|slot)\b/,
@@ -103,14 +103,14 @@ const REGEX = Object.freeze({
       /\bcalendly\.com\b/,
       /\binterview\s+(?:invitation|confirmation|scheduled)\b/,
       /\bmove\s+forward\s+with\s+(?:an?\s+)?interview\b/
-    ]),
-    rejectionSignals: Object.freeze([
+    ],
+    rejectionSignals: [
       /\bunfortunately,?\s+we\s+(?:will\s+not|won't|cannot|can't|are\s+(?:unable|not\s+able))\b/,
-    ]),
-  })
-});
+    ],
+  }
+} as const;
 
-const REJECTION_PHRASES: readonly string[] = Object.freeze([
+const REJECTION_PHRASES: readonly string[] = [
   'regret to inform',
   'not moving forward',
   'not be moving forward',
@@ -127,12 +127,12 @@ const REJECTION_PHRASES: readonly string[] = Object.freeze([
   'unable to move forward',
   'not able to move forward',
   'will not be proceeding'
-]);
+];
 
 /**
  * Ordered list of rules evaluated sequentially by priority.
  */
-const STATUS_RULES: readonly StatusRule[] = Object.freeze([
+const STATUS_RULES: readonly StatusRule[] = [
   {
     status: 'Rejected',
     phrases: REJECTION_PHRASES,
@@ -150,7 +150,7 @@ const STATUS_RULES: readonly StatusRule[] = Object.freeze([
     status: 'Interview',
     patterns: REGEX.status.interviewSignals,
   },
-]);
+];
 
 type RoleExtractionRule = {
   /** Regex whose capture group 1 is the role title. */
@@ -167,7 +167,7 @@ type RoleExtractionRule = {
  * Ordered extraction rules evaluated from highest-confidence subject patterns
  * down to email body fallback patterns.
  */
-const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = Object.freeze([
+const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = [
   {
     pattern: REGEX.role.subjectApplyingFor,
     source: 'subject',
@@ -199,7 +199,7 @@ const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = Object.freeze([
     source: 'body',
     maxLength: 85,
   },
-]);
+];
 
 /**
  * Extracts a role title from an email's subject and body text using a
