@@ -38,7 +38,6 @@ const EMAIL_LOG_COLUMN_NAMES = [
   'SENDER',     // Col F
   'LINK',       // Col G
   'THREAD_ID',  // Col H
-  'KEY',        // Col I
 ] as const;
 
 /**
@@ -58,7 +57,6 @@ const APPLICATIONS_COLUMN_NAMES = [
   'LATEST_SUBJECT', // Col H
   'LINK',           // Col I
   'THREAD_ID',      // Col J
-  'KEY',            // Col K
 ] as const;
 
 /**
@@ -68,13 +66,12 @@ const APPLICATIONS_COLUMNS = defineColumns(APPLICATIONS_COLUMN_NAMES);
 
 /** Ordered column names for the Status History sheet. */
 const STATUS_HISTORY_COLUMN_NAMES = [
-  'KEY',     // Col A
-  'COMPANY',     // Col B
-  'ROLE',        // Col C
-  'FROM_STATUS', // Col D
-  'TO_STATUS',   // Col E
-  'DATE',        // Col F
-  'SOURCE',      // Col G
+  'COMPANY',     // Col A
+  'ROLE',        // Col B
+  'FROM_STATUS', // Col C
+  'TO_STATUS',   // Col D
+  'DATE',        // Col E
+  'SOURCE',      // Col F
 ] as const;
 
 /**
@@ -110,7 +107,6 @@ type EmailLogShape = {
   SENDER: string;
   LINK: string;
   THREAD_ID: string;
-  KEY: string;
 };
 type EmailLogRow = RowOf<typeof EMAIL_LOG_COLUMN_NAMES, EmailLogShape>;
 
@@ -127,12 +123,10 @@ type ApplicationShape = {
   LATEST_SUBJECT: string;
   LINK: string;
   THREAD_ID: string;
-  KEY: string;
 };
 type ApplicationRow = RowOf<typeof APPLICATIONS_COLUMN_NAMES, ApplicationShape>;
 
 type StatusHistoryShape = {
-  KEY: string;
   COMPANY: string;
   ROLE: string;
   FROM_STATUS: string;

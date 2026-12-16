@@ -25,10 +25,8 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const rowValues = parseApplicationRow(cells);
   const company = rowValues[APPLICATIONS_COLUMNS.COMPANY];
   const role = rowValues[APPLICATIONS_COLUMNS.ROLE];
-  const key = rowValues[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role);
 
   const historyRow: StatusHistoryRow = [
-    key,
     company,
     role,
     fromStatus,
@@ -39,5 +37,5 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
 
   const historySheet = loadSheet(SHEETS.statusHistory);
   historySheet.appendRow(historyRow);
-  Logger.log(`onEdit: "${key}" ${fromStatus} -> ${toStatus}`);
+  Logger.log(`onEdit: "${company} | ${role}" ${fromStatus} -> ${toStatus}`);
 }

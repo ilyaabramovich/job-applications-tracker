@@ -136,7 +136,6 @@ function parseEmailLogRow(cells: unknown[]): EmailLogRow {
     SENDER: toCellString,
     LINK: toCellString,
     THREAD_ID: toCellString,
-    KEY: toCellString,
   });
 }
 
@@ -152,7 +151,6 @@ function parseApplicationRow(cells: unknown[]): ApplicationRow {
     LATEST_SUBJECT: toCellString,
     LINK: toCellString,
     THREAD_ID: toCellString,
-    KEY: toCellString,
   });
 }
 

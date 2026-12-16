@@ -25,14 +25,16 @@ function pickHigherStage(
 }
 
 /**
- * Builds a normalized composite key from a company and role.
- * (e.g., "Acme Corp | Software Engineer")
+ * Builds the in-memory match key used to merge threads into one application.
+ * Computed on demand, never stored, so edits to company/role take effect next sync.
+ * (e.g., "acme corp | software engineer")
  */
 function buildApplicationKey(company: string, role: string): string {
   return [company, role]
     .map(val => normalizeWhitespace(val))
     .filter(Boolean)
-    .join(' | ');
+    .join(' | ')
+    .toLowerCase();
 }
 
 

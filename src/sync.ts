@@ -22,7 +22,6 @@ type SyncState = {
 };
 
 type ApplicationDetails = {
-  key: string;
   company: string;
   role: string;
   status: ApplicationStatus;
@@ -152,7 +151,7 @@ function loadSyncState(
   applicationsData.forEach((row, rowIndex) => {
     const company = row[APPLICATIONS_COLUMNS.COMPANY];
     const role = row[APPLICATIONS_COLUMNS.ROLE];
-    const key = (row[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role)).toLowerCase();
+    const key = buildApplicationKey(company, role);
     const threadId = row[APPLICATIONS_COLUMNS.THREAD_ID];
     const entry: TrackedRowEntry<ApplicationRow> = { rowIndex, row };
 
@@ -240,7 +239,6 @@ function processThread(
         ? firstMsg.getPlainBody()
         : `${firstMsg.getPlainBody() || ''} ${latestMsg.getPlainBody() || ''}`;
     const role = extractRole(subject, bodyForRole);
-    const key = buildApplicationKey(company, role);
 
     const logRow: EmailLogRow = [
       latestDate,
@@ -251,13 +249,11 @@ function processThread(
       sender,
       emailLink,
       threadId,
-      key,
     ];
     state.newLogRows.push(logRow);
     state.logByThreadId.set(threadId, { rowIndex: null, row: logRow });
 
     upsertApplication(state, {
-      key,
       company,
       role,
       status,
@@ -297,7 +293,6 @@ function processThread(
       : 0;
 
   applyApplicationUpdate(state, existingApplication, {
-    key: logRow[EMAIL_LOG_COLUMNS.KEY],
     company: logRow[EMAIL_LOG_COLUMNS.COMPANY],
     role: logRow[EMAIL_LOG_COLUMNS.ROLE],
     status,
@@ -353,12 +348,9 @@ function applyApplicationUpdate(
 
   const effectiveCompany = details.company || r[APPLICATIONS_COLUMNS.COMPANY];
   const effectiveRole = details.role || r[APPLICATIONS_COLUMNS.ROLE];
-  const effectiveKey =
-    details.key || r[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(effectiveCompany, effectiveRole);
 
   if (status !== 'Applied' && oldStatus !== status) {
     state.newStatusHistoryRows.push([
-      effectiveKey,
       effectiveCompany,
       effectiveRole,
       oldStatus,
@@ -374,7 +366,6 @@ function applyApplicationUpdate(
  */
 function upsertApplication(state: SyncState, details: ApplicationDetails): void {
   const {
-    key,
     company,
     role,
     status,
@@ -386,14 +377,13 @@ function upsertApplication(state: SyncState, details: ApplicationDetails): void 
     messageCount,
   } = details;
 
-  const normalizedKey = key.toLowerCase();
+  const key = buildApplicationKey(company, role);
   const existingApplication =
-    (normalizedKey ? state.applicationByKey.get(normalizedKey) : undefined) ||
+    (key ? state.applicationByKey.get(key) : undefined) ||
     state.applicationByThreadId.get(threadId);
 
   if (existingApplication) {
     applyApplicationUpdate(state, existingApplication, {
-      key,
       company,
       role,
       status,
@@ -418,16 +408,15 @@ function upsertApplication(state: SyncState, details: ApplicationDetails): void 
     latestSubject,
     emailLink,
     threadId,
-    key,
   ];
   state.newApplicationsRows.push(applicationRow);
 
   const newEntry: TrackedRowEntry<ApplicationRow> = { rowIndex: null, row: applicationRow };
-  if (normalizedKey) state.applicationByKey.set(normalizedKey, newEntry);
+  if (key) state.applicationByKey.set(key, newEntry);
   state.applicationByThreadId.set(threadId, newEntry);
 
   if (status !== 'Applied') {
-    state.newStatusHistoryRows.push([key, company, role, 'Applied', status, latestDate, 'Email Sync']);
+    state.newStatusHistoryRows.push([company, role, 'Applied', status, latestDate, 'Email Sync']);
   }
 }
 
