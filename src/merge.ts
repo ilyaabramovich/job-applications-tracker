@@ -109,16 +109,16 @@ function canReplaceStatus(fromStatus: ApplicationStatus, toStatus: ApplicationSt
 }
 
 function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
-  const emailLogRow: EmailLogRow = [
-    snapshot.latestDate,
-    snapshot.company,
-    snapshot.role,
-    snapshot.latestSubject,
-    snapshot.status,
-    snapshot.sender,
-    snapshot.link,
-    snapshot.threadId,
-  ];
+  const emailLogRow = toEmailLogRow({
+    DATE: snapshot.latestDate,
+    COMPANY: snapshot.company,
+    ROLE: snapshot.role,
+    SUBJECT: snapshot.latestSubject,
+    STATUS: snapshot.status,
+    SENDER: snapshot.sender,
+    LINK: snapshot.link,
+    THREAD_ID: snapshot.threadId,
+  });
   ledger.emailLog.appended.push(emailLogRow);
   ledger.emailLogByThreadId.set(snapshot.threadId, { rowIndex: null, row: emailLogRow });
 
@@ -128,18 +128,18 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
     return;
   }
 
-  const applicationRow: ApplicationRow = [
-    snapshot.firstDate,
-    snapshot.latestDate,
-    snapshot.company,
-    snapshot.role,
-    pickHigherStage('Applied', snapshot.status),
-    snapshot.status,
-    snapshot.messageDates.length,
-    snapshot.latestSubject,
-    snapshot.link,
-    snapshot.threadId,
-  ];
+  const applicationRow = toApplicationRow({
+    FIRST_DATE: snapshot.firstDate,
+    LATEST_DATE: snapshot.latestDate,
+    COMPANY: snapshot.company,
+    ROLE: snapshot.role,
+    HIGHEST_STAGE: pickHigherStage('Applied', snapshot.status),
+    STATUS: snapshot.status,
+    MESSAGE_COUNT: snapshot.messageDates.length,
+    LATEST_SUBJECT: snapshot.latestSubject,
+    LINK: snapshot.link,
+    THREAD_ID: snapshot.threadId,
+  });
   ledger.applications.appended.push(applicationRow);
 
   const newApplication: TrackedRow<ApplicationRow> = { rowIndex: null, row: applicationRow };
@@ -148,14 +148,7 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
   ledger.applicationByThreadId.set(snapshot.threadId, newApplication);
 
   if (snapshot.status !== 'Applied') {
-    ledger.statusHistory.push([
-      snapshot.company,
-      snapshot.role,
-      'Applied',
-      snapshot.status,
-      snapshot.latestDate,
-      'Email Sync',
-    ]);
+    recordStatusChange(ledger, snapshot.company, snapshot.role, 'Applied', snapshot.status, snapshot.latestDate);
   }
 }
 
@@ -234,15 +227,35 @@ function applyApplicationUpdate(
   ledger.applicationByThreadId.set(threadId, application);
 
   if (status !== 'Applied' && fromStatus !== status) {
-    ledger.statusHistory.push([
+    recordStatusChange(
+      ledger,
       update.company || row[APPLICATIONS_COLUMNS.COMPANY],
       update.role || row[APPLICATIONS_COLUMNS.ROLE],
       fromStatus,
       status,
-      latestDate,
-      'Email Sync',
-    ]);
+      latestDate
+    );
   }
+}
+
+function recordStatusChange(
+  ledger: MergeLedger,
+  company: string,
+  role: string,
+  fromStatus: ApplicationStatus,
+  toStatus: ApplicationStatus,
+  date: SheetDate
+): void {
+  ledger.statusHistory.push(
+    toStatusHistoryRow({
+      COMPANY: company,
+      ROLE: role,
+      FROM_STATUS: fromStatus,
+      TO_STATUS: toStatus,
+      DATE: date,
+      SOURCE: 'Email Sync',
+    })
+  );
 }
 
 /**

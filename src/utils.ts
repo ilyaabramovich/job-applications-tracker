@@ -1,12 +1,9 @@
 /**
  * Validates an unknown cell value against STATUS_RANK, returning it as an
- * ApplicationStatus or falling back to `fallback` if unrecognized.
+ * ApplicationStatus or falling back to 'Applied' if unrecognized.
  */
-function parseApplicationStatus(
-  value: unknown,
-  fallback: ApplicationStatus = 'Applied'
-): ApplicationStatus {
-  return isApplicationStatus(value) ? value : fallback;
+function parseApplicationStatus(value: unknown): ApplicationStatus {
+  return isApplicationStatus(value) ? value : 'Applied';
 }
 
 function isApplicationStatus(value: unknown): value is ApplicationStatus {

@@ -216,7 +216,7 @@ const REGEX = Object.freeze({
     genericTerms: /\b(?:position|role|software)\b/i,
     subjectApplyingFor: /\bapplying\s+(?:for|to)\s+(?:the\s+|our\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:at|with|@)\b|$)/i,
     subjectInterestIn: /\binterest in\s+(?:the\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:with|at)\b)/i,
-    subjectStandaloneTitle: /^(?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect)$/i,
+    subjectStandaloneTitle: /^((?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect))$/i,
     bodyApplication: /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
     bodyThanksForApplying: /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
     bodyReceivedApplication: /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i
@@ -300,14 +300,12 @@ const STATUS_RULES: readonly StatusRule[] = Object.freeze([
 ]);
 
 type RoleExtractionRule = {
-  /** Regex with a capture group for the role title (or full-match if `useFullMatch` is true). */
+  /** Regex whose capture group 1 is the role title. */
   pattern: RegExp;
   /** Which normalized text field to match against. */
   source: 'subject' | 'body';
   /** Optional maximum character length for the candidate title (defaults to `Infinity`). */
   maxLength?: number;
-  /** Whether to evaluate the entire source string rather than capture group 1 (defaults to `false`). */
-  useFullMatch?: boolean;
   /** Optional cleanup function applied after validation. */
   transform?: (candidate: string) => string;
 };
@@ -333,7 +331,6 @@ const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = Object.freeze([
   {
     pattern: REGEX.role.subjectStandaloneTitle,
     source: 'subject',
-    useFullMatch: true,
   },
   {
     pattern: REGEX.role.bodyApplication,

@@ -15,10 +15,8 @@ function writeUpdatedRows<TRow extends unknown[]>(
 ): void {
   for (const [start, end] of groupContiguousRanges([...updated.keys()])) {
     const rows: TRow[] = [];
-    for (let i = start; i <= end; i++) {
-      const row = updated.get(i);
-      if (row) rows.push(escapeFormulaCells(row));
-    }
+    // Every index in a contiguous range is a key of `updated`.
+    for (let i = start; i <= end; i++) rows.push(escapeFormulaCells(updated.get(i)!));
     sheet.getRange(start + FIRST_DATA_ROW, 1, rows.length, numCols).setValues(rows);
   }
 }
@@ -52,10 +50,8 @@ function groupContiguousRanges(indices: number[]): IndexRange[] {
  *
  * @throws {Error} If no active spreadsheet exists or the named sheet is not found.
  */
-function getSheet(
-  sheetName: string,
-  spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet = SpreadsheetApp.getActiveSpreadsheet()
-): GoogleAppsScript.Spreadsheet.Sheet {
+function getSheet(sheetName: string): GoogleAppsScript.Spreadsheet.Sheet {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   if (!spreadsheet) {
     throw new Error('No active spreadsheet found.');
   }
@@ -137,6 +133,30 @@ function parseApplicationRow(cells: unknown[]): ApplicationRow {
     LINK: toCellString,
     THREAD_ID: toCellString,
   });
+}
+
+/**
+ * Builds a row tuple from named values, so cells can't be put in the wrong column.
+ * Inverse of `parseCells`.
+ */
+function toRow<Names extends readonly string[], Shape extends Record<Names[number], unknown>>(
+  names: Names,
+  values: Shape
+): RowOf<Names, Shape> {
+  // Cast is safe: element i is values[names[i]], which is exactly what RowOf describes.
+  return names.map((name: Names[number]) => values[name]) as RowOf<Names, Shape>;
+}
+
+function toEmailLogRow(values: EmailLogShape): EmailLogRow {
+  return toRow(EMAIL_LOG_COLUMN_NAMES, values);
+}
+
+function toApplicationRow(values: ApplicationShape): ApplicationRow {
+  return toRow(APPLICATIONS_COLUMN_NAMES, values);
+}
+
+function toStatusHistoryRow(values: StatusHistoryShape): StatusHistoryRow {
+  return toRow(STATUS_HISTORY_COLUMN_NAMES, values);
 }
 
 /**

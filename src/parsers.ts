@@ -22,14 +22,7 @@ function extractRole(subject?: string | null, bodyText?: string | null): string 
 function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
   if (!text) return null;
 
-  let rawCandidate: string | undefined;
-  if (rule.useFullMatch) {
-    if (!rule.pattern.test(text)) return null;
-    rawCandidate = text;
-  } else {
-    rawCandidate = text.match(rule.pattern)?.[1];
-  }
-
+  const rawCandidate = text.match(rule.pattern)?.[1];
   if (!rawCandidate) return null;
 
   let candidate = rawCandidate.trim().replace(REGEX.normalize.edgePunctuation, '').trim();

@@ -26,14 +26,14 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const company = application[APPLICATIONS_COLUMNS.COMPANY];
   const role = application[APPLICATIONS_COLUMNS.ROLE];
 
-  const historyRow: StatusHistoryRow = [
-    company,
-    role,
-    fromStatus,
-    toStatus,
-    new Date(),
-    'Manual Edit',
-  ];
+  const historyRow = toStatusHistoryRow({
+    COMPANY: company,
+    ROLE: role,
+    FROM_STATUS: fromStatus,
+    TO_STATUS: toStatus,
+    DATE: new Date(),
+    SOURCE: 'Manual Edit',
+  });
 
   const statusHistorySheet = getSheet(SHEETS.statusHistory);
   statusHistorySheet.appendRow(escapeFormulaCells(historyRow));
