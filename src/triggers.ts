@@ -39,4 +39,5 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
 
   const historySheet = loadSheet(SHEETS.statusHistory);
   historySheet.appendRow(historyRow);
+  Logger.log(`onEdit: "${key}" ${fromStatus} -> ${toStatus}`);
 }

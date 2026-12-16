@@ -42,7 +42,10 @@ const SEARCH_OVERLAP_SECONDS = 300;
  */
 function syncJobApplications(): void {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10_000)) return;
+  if (!lock.tryLock(10_000)) {
+    Logger.log('WARN: syncJobApplications: another sync holds the lock, skipping run');
+    return;
+  }
 
   try {
     const logSheet = loadSheet(SHEETS.emailLog);
@@ -54,6 +57,7 @@ function syncJobApplications(): void {
     const searchQuery = buildSearchQuery(lastSyncMs);
 
     const threads = fetchThreads(searchQuery);
+    Logger.log(`syncJobApplications: query "${searchQuery}" returned ${threads.length} thread(s)`);
     if (!threads.length) return;
 
     // Process oldest-to-newest so FIRST_DATE, LATEST_DATE, and Status History stay chronological.
@@ -61,6 +65,7 @@ function syncJobApplications(): void {
 
     const state = loadSyncState(logSheet, applicationsSheet);
     let maxSeenDateMs = lastSyncMs;
+    let skipped = 0;
 
     for (const thread of threads) {
       const lastMsgMs = thread.getLastMessageDate()?.getTime() ?? 0;
@@ -70,17 +75,28 @@ function syncJobApplications(): void {
       const existingLog = state.logByThreadId.get(threadId);
 
       if (existingLog && lastSyncMs > 0 && lastMsgMs <= lastSyncMs) {
+        skipped++;
         continue;
       }
 
       processThread(thread, existingLog, state, lastSyncMs);
     }
 
+    Logger.log(
+      `syncJobApplications: processed ${threads.length - skipped}, skipped ${skipped} unchanged; ` +
+        `log +${state.newLogRows.length}/~${state.dirtyLogRows.size}, ` +
+        `applications +${state.newApplicationsRows.length}/~${state.dirtyApplicationRows.size}, ` +
+        `status history +${state.newStatusHistoryRows.length}`
+    );
     persistSyncState(logSheet, applicationsSheet, historySheet, state);
 
     if (maxSeenDateMs > lastSyncMs) {
       props.setProperty('LAST_SYNC_MS', String(maxSeenDateMs));
+      Logger.log(`syncJobApplications: LAST_SYNC_MS -> ${new Date(maxSeenDateMs).toISOString()}`);
     }
+  } catch (err) {
+    Logger.log('ERROR: syncJobApplications failed: %s', err instanceof Error ? err.stack : err);
+    throw err;
   } finally {
     lock.releaseLock();
   }
@@ -201,7 +217,10 @@ function processThread(
 ): void {
   const threadId = thread.getId();
   const messages = thread.getMessages();
-  if (!messages.length) return;
+  if (!messages.length) {
+    Logger.log(`WARN: processThread: thread ${threadId} has no messages, skipping`);
+    return;
+  }
 
   const firstMsg = messages[0];
   const latestMsg = messages[messages.length - 1];
