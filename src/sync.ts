@@ -107,9 +107,11 @@ function syncApplications(): void {
     );
 
     keepStatusEditsMadeDuringSync(changes.applications.updated, applications, applicationsTable.read());
-    emailLogTable.write(changes.emailLog);
+    // Email Log last: a logged Thread counts as processed, so if an earlier write fails the next
+    // Sync run redoes the Thread rather than skipping its Application.
     applicationsTable.write(changes.applications);
     statusHistoryTable.append(changes.statusHistory);
+    emailLogTable.write(changes.emailLog);
 
     if (nextSyncMs > lastSyncMs) {
       props.setProperty(LAST_SYNC_PROPERTY, String(nextSyncMs));
