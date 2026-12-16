@@ -242,11 +242,11 @@ function extractRole(subject: string, bodyText: string): string {
 /**
  * Evaluates a single role extraction rule against normalized text.
  */
-function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
-  if (!text) return null;
+function matchRoleRule(text: string, rule: RoleExtractionRule): string {
+  if (!text) return '';
 
   const rawCandidate = text.match(rule.pattern)?.[1];
-  if (!rawCandidate) return null;
+  if (!rawCandidate) return '';
 
   let candidate = rawCandidate.trim().replace(REGEX.normalize.edgePunctuation, '').trim();
   if (rule.transform) {
@@ -255,7 +255,7 @@ function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
 
   const maxLength = rule.maxLength ?? Infinity;
   if (!candidate || candidate.length > maxLength || !REGEX.role.titleKeywords.test(candidate)) {
-    return null;
+    return '';
   }
 
   return candidate;
@@ -285,19 +285,18 @@ function extractCompany(sender: string, subject: string): string {
   sender = normalizeWhitespace(sender);
   subject = normalizeWhitespace(subject);
 
-  const company =
+  return resolveKnownCompany(
     extractCompanyFromSubject(subject) ||
-    extractCompanyFromDisplayName(sender) ||
-    extractCompanyFromDomain(sender);
-
-  return company ? resolveKnownCompany(company) : '';
+      extractCompanyFromDisplayName(sender) ||
+      extractCompanyFromDomain(sender),
+  );
 }
 
 /**
  * Attempts to extract a non-role company name from subject patterns.
  */
-function extractCompanyFromSubject(subject: string): string | null {
-  if (!subject) return null;
+function extractCompanyFromSubject(subject: string): string {
+  if (!subject) return '';
 
   for (const pattern of REGEX.company.subjectPatterns) {
     const candidate = subject.match(pattern)?.[1]?.trim();
@@ -306,15 +305,15 @@ function extractCompanyFromSubject(subject: string): string | null {
     }
   }
 
-  return null;
+  return '';
 }
 
 /**
  * Extracts and cleans a company name from the sender's display name.
  */
-function extractCompanyFromDisplayName(sender: string): string | null {
+function extractCompanyFromDisplayName(sender: string): string {
   const rawName = sender.match(REGEX.sender.displayName)?.[1]?.trim();
-  if (!rawName) return null;
+  if (!rawName) return '';
 
   const displayName = rawName
     .replace(REGEX.sender.viaAtsSuffix, '')
@@ -326,13 +325,13 @@ function extractCompanyFromDisplayName(sender: string): string | null {
     REGEX.sender.genericDisplayName.test(displayName) ||
     REGEX.sender.hebrewOnly.test(displayName);
 
-  return isInvalid ? null : displayName;
+  return isInvalid ? '' : displayName;
 }
 
 /**
  * Extracts and formats a company name from the sender's email domain.
  */
-function extractCompanyFromDomain(sender: string): string | null {
+function extractCompanyFromDomain(sender: string): string {
   const rawEmail = sender.match(REGEX.sender.angleBracketEmail)?.[1] ?? sender;
   const domainPart = rawEmail.toLowerCase().trim().split('@')[1] ?? '';
 
@@ -340,7 +339,7 @@ function extractCompanyFromDomain(sender: string): string | null {
     (domain) => domainPart === domain || domainPart.endsWith(`.${domain}`),
   );
   if (!domainPart || isGenericDomain) {
-    return null;
+    return '';
   }
 
   const comeetSlug = domainPart.match(REGEX.company.comeetSubdomain)?.[1];
@@ -353,7 +352,7 @@ function extractCompanyFromDomain(sender: string): string | null {
     .split('.')
     .filter((token) => token && !IGNORED_DOMAIN_TOKENS.has(token));
 
-  return domainTokens.length > 0 ? formatCompanySlug(domainTokens[domainTokens.length - 1]) : null;
+  return domainTokens.length > 0 ? formatCompanySlug(domainTokens[domainTokens.length - 1]) : '';
 }
 
 /**

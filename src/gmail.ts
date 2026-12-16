@@ -27,7 +27,7 @@ function listThreadsSince(sinceMs: number): GoogleAppsScript.Gmail.GmailThread[]
  */
 function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSnapshot | null {
   const messages = thread.getMessages();
-  if (!messages.length) return null;
+  if (messages.length === 0) return null;
 
   const firstMessage = messages[0];
   const latestMessage = messages[messages.length - 1];
