@@ -1,5 +1,5 @@
 /**
- * Validates an unknown cell value against STAGE_RANK, returning it as an
+ * Validates an unknown cell value against STATUS_RANK, returning it as an
  * ApplicationStatus or falling back to `fallback` if unrecognized.
  */
 function parseApplicationStatus(
@@ -10,22 +10,22 @@ function parseApplicationStatus(
 }
 
 function isApplicationStatus(value: unknown): value is ApplicationStatus {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(STAGE_RANK, value);
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(STATUS_RANK, value);
 }
 
 /**
- * Compares two statuses against STAGE_RANK and returns the higher-ranked status.
- * Defaults to currentStage on ties or if candidateStage is unrecognized.
+ * Compares two statuses against STATUS_RANK and returns the higher-ranked status.
+ * Defaults to current on ties or if candidate is unrecognized.
  */
 function pickHigherStage(
-  currentStage: ApplicationStatus,
-  candidateStage: ApplicationStatus
+  current: ApplicationStatus,
+  candidate: ApplicationStatus
 ): ApplicationStatus {
-  return STAGE_RANK[candidateStage] > STAGE_RANK[currentStage] ? candidateStage : currentStage;
+  return STATUS_RANK[candidate] > STATUS_RANK[current] ? candidate : current;
 }
 
 /**
- * Builds the in-memory match key used to merge threads into one application.
+ * Builds the in-memory Application key used to merge threads into one application.
  * Computed on demand, never stored, so edits to company/role take effect next sync.
  * (e.g., "acme corp | software engineer")
  */

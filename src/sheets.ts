@@ -1,3 +1,6 @@
+/** 1-based sheet row of the first data row (row 1 is the header). */
+const FIRST_DATA_ROW = 2;
+
 /** Inclusive [start, end] zero-based row indices. */
 type IndexRange = [number, number];
 
@@ -8,8 +11,7 @@ type IndexRange = [number, number];
 function writeUpdatedRows<TRow extends unknown[]>(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
   updated: ReadonlyMap<number, TRow>,
-  numCols: TRow['length'],
-  headerOffset: number = 2
+  numCols: TRow['length']
 ): void {
   for (const [start, end] of groupContiguousRanges([...updated.keys()])) {
     const rows: TRow[] = [];
@@ -17,7 +19,7 @@ function writeUpdatedRows<TRow extends unknown[]>(
       const row = updated.get(i);
       if (row) rows.push(escapeFormulaCells(row));
     }
-    sheet.getRange(start + headerOffset, 1, rows.length, numCols).setValues(rows);
+    sheet.getRange(start + FIRST_DATA_ROW, 1, rows.length, numCols).setValues(rows);
   }
 }
 
@@ -50,7 +52,7 @@ function groupContiguousRanges(indices: number[]): IndexRange[] {
  *
  * @throws {Error} If no active spreadsheet exists or the named sheet is not found.
  */
-function loadSheet(
+function getSheet(
   sheetName: string,
   spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet = SpreadsheetApp.getActiveSpreadsheet()
 ): GoogleAppsScript.Spreadsheet.Sheet {
@@ -76,11 +78,11 @@ function readSheetRows<TRow extends unknown[]>(
 ): TRow[] {
   const lastRow = sheet.getLastRow();
 
-  if (lastRow <= 1) {
+  if (lastRow < FIRST_DATA_ROW) {
     return [];
   }
 
-  const cells: unknown[][] = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
+  const cells: unknown[][] = sheet.getRange(FIRST_DATA_ROW, 1, lastRow - FIRST_DATA_ROW + 1, numCols).getValues();
   return cells.map(parseRow);
 }
 
@@ -130,7 +132,7 @@ function parseApplicationRow(cells: unknown[]): ApplicationRow {
     ROLE: toCellString,
     HIGHEST_STAGE: toCellString,
     STATUS: toCellString,
-    MSG_COUNT: toCellNumber,
+    MESSAGE_COUNT: toCellNumber,
     LATEST_SUBJECT: toCellString,
     LINK: toCellString,
     THREAD_ID: toCellString,
@@ -152,12 +154,12 @@ function appendRows<TRow extends unknown[]>(
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, numCols).setValues(rows.map(escapeFormulaCells));
 }
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 /**
  * Prefixes `'` to string cells Sheets would parse as formulas, so email-derived text
  * (subjects, senders, names) is always stored as plain text. Every sheet write must go through this.
  */
 function escapeFormulaCells<TRow extends unknown[]>(row: TRow): TRow {
-  return row.map((cell) => (typeof cell === 'string' && FORMULA_TRIGGER.test(cell) ? `'${cell}` : cell)) as TRow;
+  return row.map((cell) => (typeof cell === 'string' && FORMULA_PREFIX.test(cell) ? `'${cell}` : cell)) as TRow;
 }

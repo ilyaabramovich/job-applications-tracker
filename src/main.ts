@@ -1,3 +1,3 @@
 function main(): void {
-  syncJobApplications();
+  syncApplications();
 }

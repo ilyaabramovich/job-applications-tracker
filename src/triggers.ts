@@ -12,7 +12,7 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   if (
     sheet.getName() !== SHEETS.applications ||
     range.getColumn() - 1 !== APPLICATIONS_COLUMNS.STATUS ||
-    row < 2
+    row < FIRST_DATA_ROW
   ) {
     return;
   }
@@ -21,10 +21,10 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const toStatus = typeof value === 'string' ? value : String(value ?? '');
   if (!toStatus || toStatus === fromStatus) return;
 
-  const cells: unknown[] = sheet.getRange(row, 1, 1, APPLICATIONS_COLUMNS.TOTAL).getValues()[0];
-  const rowValues = parseApplicationRow(cells);
-  const company = rowValues[APPLICATIONS_COLUMNS.COMPANY];
-  const role = rowValues[APPLICATIONS_COLUMNS.ROLE];
+  const cells: unknown[] = sheet.getRange(row, 1, 1, APPLICATIONS_COLUMNS.COUNT).getValues()[0];
+  const application = parseApplicationRow(cells);
+  const company = application[APPLICATIONS_COLUMNS.COMPANY];
+  const role = application[APPLICATIONS_COLUMNS.ROLE];
 
   const historyRow: StatusHistoryRow = [
     company,
@@ -32,10 +32,10 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     fromStatus,
     toStatus,
     new Date(),
-    'onEdit',
+    'Manual Edit',
   ];
 
-  const historySheet = loadSheet(SHEETS.statusHistory);
-  historySheet.appendRow(escapeFormulaCells(historyRow));
+  const statusHistorySheet = getSheet(SHEETS.statusHistory);
+  statusHistorySheet.appendRow(escapeFormulaCells(historyRow));
   Logger.log(`onEdit: "${company} | ${role}" ${fromStatus} -> ${toStatus}`);
 }

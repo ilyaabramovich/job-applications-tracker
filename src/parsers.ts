@@ -1,5 +1,5 @@
 /**
- * Extracts a job role title from an email's subject and body text using a
+ * Extracts a role title from an email's subject and body text using a
  * prioritized set of extraction rules.
  */
 function extractRole(subject?: string | null, bodyText?: string | null): string {
@@ -68,13 +68,13 @@ function detectStatus(text?: string | null): ApplicationStatus {
  * prioritized fallback chain: subject lines -> sender display name -> email domain.
  */
 function extractCompany(sender?: string | null, subject?: string | null): string {
-  const safeSender = normalizeWhitespace(sender);
-  const safeSubject = normalizeWhitespace(subject);
+  const normalizedSender = normalizeWhitespace(sender);
+  const normalizedSubject = normalizeWhitespace(subject);
 
   const company =
-    extractCompanyFromSubject(safeSubject) ||
-    extractCompanyFromDisplayName(safeSender) ||
-    extractCompanyFromDomain(safeSender);
+    extractCompanyFromSubject(normalizedSubject) ||
+    extractCompanyFromDisplayName(normalizedSender) ||
+    extractCompanyFromDomain(normalizedSender);
 
   return company ? resolveKnownCompany(company) : '';
 }
@@ -82,11 +82,11 @@ function extractCompany(sender?: string | null, subject?: string | null): string
 /**
  * Attempts to extract a non-role company name from subject patterns.
  */
-function extractCompanyFromSubject(cleanSubject: string): string | null {
-  if (!cleanSubject) return null;
+function extractCompanyFromSubject(subject: string): string | null {
+  if (!subject) return null;
 
   for (const pattern of REGEX.company.subjectPatterns) {
-    const candidate = cleanSubject.match(pattern)?.[1]?.trim();
+    const candidate = subject.match(pattern)?.[1]?.trim();
     if (candidate && !isRoleLike(candidate) && !REGEX.company.nonCompanyPhrases.test(candidate)) {
       return candidate;
     }
@@ -122,7 +122,7 @@ function extractCompanyFromDomain(sender: string): string | null {
   const rawEmail = sender.match(REGEX.sender.angleBracketEmail)?.[1] ?? sender;
   const domainPart = rawEmail.toLowerCase().trim().split('@')[1] ?? '';
 
-  const isGenericDomain = GENERIC_AT_DOMAINS.some(
+  const isGenericDomain = GENERIC_SENDER_DOMAINS.some(
     (domain) => domainPart === domain || domainPart.endsWith(`.${domain}`)
   );
   if (!domainPart || isGenericDomain) {
@@ -131,15 +131,15 @@ function extractCompanyFromDomain(sender: string): string | null {
 
   const comeetSlug = domainPart.match(REGEX.company.comeetSubdomain)?.[1];
   if (comeetSlug) {
-    return formatSlug(comeetSlug);
+    return formatCompanySlug(comeetSlug);
   }
 
-  const domainWithoutTld = domainPart.replace(REGEX.company.publicSuffix, '');
-  const domainTokens = domainWithoutTld
+  const domainWithoutSuffix = domainPart.replace(REGEX.company.publicSuffix, '');
+  const domainTokens = domainWithoutSuffix
     .split('.')
     .filter((token) => token && !IGNORED_DOMAIN_TOKENS.has(token));
 
-  return domainTokens.length > 0 ? formatSlug(domainTokens[domainTokens.length - 1]) : null;
+  return domainTokens.length > 0 ? formatCompanySlug(domainTokens[domainTokens.length - 1]) : null;
 }
 
 /**
@@ -162,14 +162,14 @@ function isRoleLike(value: string): boolean {
 /**
  * Formats a company slug into a clean display name, checking known overrides first.
  */
-function formatSlug(slug: string): string {
+function formatCompanySlug(slug: string): string {
   const knownCompany = KNOWN_COMPANIES.get(slug.toLowerCase());
   if (knownCompany) {
     return knownCompany;
   }
 
   return slug
-    .split(REGEX.normalize.slugSeparators)
+    .split(REGEX.company.slugSeparators)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
 }

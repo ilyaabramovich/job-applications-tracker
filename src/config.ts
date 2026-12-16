@@ -4,16 +4,16 @@ type ColumnIndexMap<
   Acc extends readonly unknown[] = []
 > = T extends readonly [infer Head extends string, ...infer Tail extends readonly string[]]
   ? { readonly [K in Head]: Acc['length'] } & ColumnIndexMap<Tail, [...Acc, unknown]>
-  : { readonly TOTAL: Acc['length'] };
+  : { readonly COUNT: Acc['length'] };
 
 /**
- * Builds a frozen 0-based column index map (plus literal `TOTAL`) from an ordered column list.
+ * Builds a frozen 0-based column index map (plus literal `COUNT`) from an ordered column list.
  * Defined here because GAS evaluates top-level initializers per file before `utils.ts`.
  */
 function defineColumns<const T extends readonly string[]>(
-  names: T & ('TOTAL' extends T[number] ? "Column name 'TOTAL' is reserved." : unknown)
+  names: T & ('COUNT' extends T[number] ? "Column name 'COUNT' is reserved." : unknown)
 ): ColumnIndexMap<T> {
-  const columns: Record<string, number> = { TOTAL: names.length };
+  const columns: Record<string, number> = { COUNT: names.length };
   names.forEach((name, index) => {
     columns[name] = index;
   });
@@ -41,7 +41,7 @@ const EMAIL_LOG_COLUMN_NAMES = [
 ] as const;
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Email Log sheet.
+ * 0-based array column indices (plus `COUNT`) for the Email Log sheet.
  */
 const EMAIL_LOG_COLUMNS = defineColumns(EMAIL_LOG_COLUMN_NAMES);
 
@@ -53,14 +53,14 @@ const APPLICATIONS_COLUMN_NAMES = [
   'ROLE',           // Col D
   'HIGHEST_STAGE',  // Col E
   'STATUS',         // Col F
-  'MSG_COUNT',      // Col G
+  'MESSAGE_COUNT',  // Col G
   'LATEST_SUBJECT', // Col H
   'LINK',           // Col I
   'THREAD_ID',      // Col J
 ] as const;
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Applications sheet.
+ * 0-based array column indices (plus `COUNT`) for the Applications sheet.
  */
 const APPLICATIONS_COLUMNS = defineColumns(APPLICATIONS_COLUMN_NAMES);
 
@@ -75,7 +75,7 @@ const STATUS_HISTORY_COLUMN_NAMES = [
 ] as const;
 
 /**
- * 0-based array column indices (plus `TOTAL`) for the Status History sheet.
+ * 0-based array column indices (plus `COUNT`) for the Status History sheet.
  */
 const STATUS_HISTORY_COLUMNS = defineColumns(STATUS_HISTORY_COLUMN_NAMES);
 
@@ -84,7 +84,7 @@ const STATUS_HISTORY_COLUMNS = defineColumns(STATUS_HISTORY_COLUMN_NAMES);
  * Terminal/non-progressive statuses (e.g. 'Rejected') rank below 'Applied' (1)
  * so they never overwrite a previously reached stage.
  */
-const STAGE_RANK = Object.freeze({
+const STATUS_RANK = Object.freeze({
   Rejected: 0,
   Applied: 1,
   Hold: 2,
@@ -92,10 +92,10 @@ const STAGE_RANK = Object.freeze({
   Offer: 4,
 });
 
-type ApplicationStatus = keyof typeof STAGE_RANK;
+type ApplicationStatus = keyof typeof STATUS_RANK;
 
 type SheetDate = GoogleAppsScript.Base.Date | Date;
-type StatusHistorySource = 'Email Sync' | 'onEdit';
+type StatusHistorySource = 'Email Sync' | 'Manual Edit';
 
 type EmailLogShape = {
   DATE: SheetDate | string;
@@ -119,7 +119,7 @@ type ApplicationShape = {
   HIGHEST_STAGE: string;
   /** Raw cell text: may be any user-typed value; validate with parseApplicationStatus. */
   STATUS: string;
-  MSG_COUNT: number;
+  MESSAGE_COUNT: number;
   LATEST_SUBJECT: string;
   LINK: string;
   THREAD_ID: string;
@@ -161,9 +161,9 @@ const SHEETS = Object.freeze({
 });
 
 const LABEL_NAME = 'Job-Applications';
-const THREADS_COUNT = 500;
+const THREADS_PAGE_SIZE = 500;
 
-const GENERIC_AT_DOMAINS: readonly string[] = Object.freeze([
+const GENERIC_SENDER_DOMAINS: readonly string[] = Object.freeze([
   'greenhouse-mail.io',
   'ashbyhq.com',
   'lever.co',
@@ -208,11 +208,10 @@ const REGEX = Object.freeze({
     whitespaceRun: /\s+/g,
     curlySingleQuotes: /[’‘]/g,
     edgePunctuation: /^[,.\-–—:|!?\s]+|[,.\-–—:|!?\s]+$/g,
-    trailingDashSuffix: /\s+(?:[-–—])\s+(?![^(]*\)).*$/,
-    mergedTitleAtSuffix: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer)at\b.*/i,
-    slugSeparators: /[-_\s]+/
   }),
   role: Object.freeze({
+    trailingDashSuffix: /\s+(?:[-–—])\s+(?![^(]*\)).*$/,
+    mergedTitleAtSuffix: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer)at\b.*/i,
     titleKeywords: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer|devops|sre|fullstack|full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|ai|ml)\b/i,
     genericTerms: /\b(?:position|role|software)\b/i,
     subjectApplyingFor: /\bapplying\s+(?:for|to)\s+(?:the\s+|our\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:at|with|@)\b|$)/i,
@@ -230,7 +229,8 @@ const REGEX = Object.freeze({
     ]),
     nonCompanyPhrases: /^(?:our|the|your|my|this|that|a|an)\b|\b(?:team|department|call|chat|meeting|interview|schedule)\b/i,
     publicSuffix: /\.(?:co|com|org|net|gov|edu)\.[a-z]{2}$|\.[a-z]{2,}$/,
-    comeetSubdomain: /^([^.]+)\.comeet-notifications\.com$/
+    comeetSubdomain: /^([^.]+)\.comeet-notifications\.com$/,
+    slugSeparators: /[-_\s]+/
   }),
   sender: Object.freeze({
     displayName: /^"?([^"<]+)"?\s*</,
@@ -322,8 +322,8 @@ const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = Object.freeze([
     source: 'subject',
     transform: (candidate) =>
       candidate
-        .replace(REGEX.normalize.trailingDashSuffix, '')
-        .replace(REGEX.normalize.mergedTitleAtSuffix, '$1')
+        .replace(REGEX.role.trailingDashSuffix, '')
+        .replace(REGEX.role.mergedTitleAtSuffix, '$1')
         .trim(),
   },
   {

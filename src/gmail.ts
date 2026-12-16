@@ -10,16 +10,16 @@ function buildSearchQuery(lastSyncMs: number): string {
 }
 
 /**
- * Fetches all matching Gmail threads in batches of `THREADS_COUNT`.
+ * Fetches all matching Gmail threads in batches of `THREADS_PAGE_SIZE`.
  */
 function fetchThreads(searchQuery: string): GoogleAppsScript.Gmail.GmailThread[] {
   const threads: GoogleAppsScript.Gmail.GmailThread[] = [];
   let start = 0;
 
   while (true) {
-    const batch = GmailApp.search(searchQuery, start, THREADS_COUNT);
+    const batch = GmailApp.search(searchQuery, start, THREADS_PAGE_SIZE);
     threads.push(...batch);
-    if (batch.length < THREADS_COUNT) break;
+    if (batch.length < THREADS_PAGE_SIZE) break;
     start += batch.length;
   }
 
@@ -34,27 +34,27 @@ function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSna
   const messages = thread.getMessages();
   if (!messages.length) return null;
 
-  const firstMsg = messages[0];
-  const latestMsg = messages[messages.length - 1];
+  const firstMessage = messages[0];
+  const latestMessage = messages[messages.length - 1];
 
-  const subject = (firstMsg.getSubject() || '').trim();
-  const sender = (firstMsg.getFrom() || '').trim();
+  const subject = (firstMessage.getSubject() || '').trim();
+  const sender = (firstMessage.getFrom() || '').trim();
   const bodyForRole =
-    firstMsg === latestMsg
-      ? firstMsg.getPlainBody()
-      : `${firstMsg.getPlainBody() || ''} ${latestMsg.getPlainBody() || ''}`;
+    firstMessage === latestMessage
+      ? firstMessage.getPlainBody()
+      : `${firstMessage.getPlainBody() || ''} ${latestMessage.getPlainBody() || ''}`;
 
   return {
     threadId: thread.getId(),
     company: extractCompany(sender, subject),
     role: extractRole(subject, bodyForRole),
     status: detectThreadStatus(messages),
-    firstDate: firstMsg.getDate(),
-    latestDate: latestMsg.getDate(),
-    latestSubject: (latestMsg.getSubject() || subject).trim(),
+    firstDate: firstMessage.getDate(),
+    latestDate: latestMessage.getDate(),
+    latestSubject: (latestMessage.getSubject() || subject).trim(),
     sender,
     link: thread.getPermalink(),
-    messageDates: messages.map((msg) => msg.getDate()),
+    messageDates: messages.map((message) => message.getDate()),
   };
 }
 
@@ -64,8 +64,8 @@ function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSna
  */
 function detectThreadStatus(messages: GoogleAppsScript.Gmail.GmailMessage[]): ApplicationStatus {
   for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    const text = `${msg.getSubject() || ''} ${msg.getPlainBody() || ''}`.trim();
+    const message = messages[i];
+    const text = `${message.getSubject() || ''} ${message.getPlainBody() || ''}`.trim();
     const status = detectStatus(text);
     if (status !== 'Applied') return status;
   }
