@@ -23,33 +23,46 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     return;
   }
 
-  const applicationsTable = openTable(APPLICATIONS_TABLE);
-  const application = applicationsTable.readRow(rowIndex);
-  const company = application[APPLICATIONS_COLUMNS.COMPANY];
-  const role = application[APPLICATIONS_COLUMNS.ROLE];
-  const currentHighest = parseApplicationStatus(application[APPLICATIONS_COLUMNS.HIGHEST_STAGE]);
-
-  const { highestStage, transition } = transitionStatus(
-    { status: parseApplicationStatus(oldValue), highestStage: currentHighest },
-    toStatus,
-    'Manual Edit'
-  );
-  if (!transition) return;
-
-  if (highestStage !== currentHighest) {
-    application[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = highestStage;
-    applicationsTable.write({ updated: new Map([[rowIndex, application]]), appended: [] });
+  // Wait out a running Sync run, so this row's write and the Status History append don't interleave with its writes.
+  // ponytail: simple triggers stop at 30s, so an edit during a longer Sync run is not recorded;
+  // switch onEdit to an installable trigger (6 min limit) if that bites.
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25_000)) {
+    Logger.log(`WARN: onEdit: a sync holds the lock, "${toStatus}" not recorded in Status History`);
+    return;
   }
 
-  const historyRow = toStatusHistoryRow({
-    COMPANY: company,
-    ROLE: role,
-    FROM_STATUS: transition.fromStatus,
-    TO_STATUS: transition.toStatus,
-    DATE: new Date(),
-    SOURCE: 'Manual Edit',
-  });
+  try {
+    const applicationsTable = openTable(APPLICATIONS_TABLE);
+    const application = applicationsTable.readRow(rowIndex);
+    const company = application[APPLICATIONS_COLUMNS.COMPANY];
+    const role = application[APPLICATIONS_COLUMNS.ROLE];
+    const currentHighest = parseApplicationStatus(application[APPLICATIONS_COLUMNS.HIGHEST_STAGE]);
 
-  openTable(STATUS_HISTORY_TABLE).append([historyRow]);
-  Logger.log(`onEdit: "${company} | ${role}" ${transition.fromStatus} -> ${transition.toStatus}`);
+    const { highestStage, transition } = transitionStatus(
+      { status: parseApplicationStatus(oldValue), highestStage: currentHighest },
+      toStatus,
+      'Manual Edit'
+    );
+    if (!transition) return;
+
+    if (highestStage !== currentHighest) {
+      application[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = highestStage;
+      applicationsTable.write({ updated: new Map([[rowIndex, application]]), appended: [] });
+    }
+
+    const historyRow = toStatusHistoryRow({
+      COMPANY: company,
+      ROLE: role,
+      FROM_STATUS: transition.fromStatus,
+      TO_STATUS: transition.toStatus,
+      DATE: new Date(),
+      SOURCE: 'Manual Edit',
+    });
+
+    openTable(STATUS_HISTORY_TABLE).append([historyRow]);
+    Logger.log(`onEdit: "${company} | ${role}" ${transition.fromStatus} -> ${transition.toStatus}`);
+  } finally {
+    lock.releaseLock();
+  }
 }

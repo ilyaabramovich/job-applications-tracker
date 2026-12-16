@@ -55,6 +55,23 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
 }
 
 /**
+ * A Status edited by hand while the Sync run was working wins over the run's stale copy of the row.
+ * onEdit (waiting on the lock) records that edit's Status transition once the run ends.
+ * ponytail: matches rows by index, so deleting rows mid-sync still misplaces writes.
+ */
+function keepStatusEditsMadeDuringSync(
+  updated: Map<number, ApplicationRow>,
+  before: ApplicationRow[],
+  now: ApplicationRow[]
+): void {
+  const STATUS = APPLICATIONS_COLUMNS.STATUS;
+  for (const [rowIndex, row] of updated) {
+    const current = now[rowIndex]?.[STATUS];
+    if (current !== undefined && current !== before[rowIndex][STATUS]) row[STATUS] = current;
+  }
+}
+
+/**
  * Synchronizes labeled Gmail job-application threads into the Email Log,
  * Applications, and Status History sheets. Holds the script lock and stores the Last sync time.
  */
@@ -73,8 +90,9 @@ function syncApplications(): void {
     const props = PropertiesService.getScriptProperties();
     const lastSyncMs = Number(props.getProperty('LAST_SYNC_MS') || 0);
 
+    const applications = applicationsTable.read();
     const { changes, nextSyncMs, stats } = runSync(
-      { emailLog: emailLogTable.read(), applications: applicationsTable.read() },
+      { emailLog: emailLogTable.read(), applications },
       lastSyncMs
     );
 
@@ -85,6 +103,7 @@ function syncApplications(): void {
         `status history +${changes.statusHistory.length}`
     );
 
+    keepStatusEditsMadeDuringSync(changes.applications.updated, applications, applicationsTable.read());
     emailLogTable.write(changes.emailLog);
     applicationsTable.write(changes.applications);
     statusHistoryTable.append(changes.statusHistory);
