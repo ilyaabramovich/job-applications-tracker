@@ -1,63 +1,143 @@
 
+type ColumnIndexMap<
+  T extends readonly string[],
+  Acc extends readonly unknown[] = []
+> = T extends readonly [infer Head extends string, ...infer Tail extends readonly string[]]
+  ? { readonly [K in Head]: Acc['length'] } & ColumnIndexMap<Tail, [...Acc, unknown]>
+  : { readonly TOTAL: Acc['length'] };
+
 /**
- * 1-based column indices for the Email Log sheet (aligned with Google Sheets APIs).
+ * Builds a frozen 0-based column index map (plus literal `TOTAL`) from an ordered column list.
+ * Defined here because GAS evaluates top-level initializers per file before `utils.ts`.
  */
-const LOG_COLS = Object.freeze({
-  DATE: 1,       // Col A
-  COMPANY: 2,    // Col B
-  ROLE: 3,       // Col C
-  SUBJECT: 4,    // Col D
-  STATUS: 5,     // Col E
-  SENDER: 6,     // Col F
-  LINK: 7,       // Col G
-  THREAD_ID: 8,  // Col H
-  APP_KEY: 9,    // Col I
-  TOTAL: 9,
+function defineColumns<const T extends readonly string[]>(names: T): ColumnIndexMap<T> {
+  if (names.includes('TOTAL')) {
+    throw new Error("Column name 'TOTAL' is reserved.");
+  }
+
+  const columns: Record<string, number> = { TOTAL: names.length };
+  names.forEach((name, index) => {
+    columns[name] = index;
+  });
+  return Object.freeze(columns) as unknown as ColumnIndexMap<T>;
+}
+
+/**
+ * 0-based array column indices (plus `TOTAL`) for the Email Log sheet.
+ */
+const EMAIL_LOG_COLUMNS = defineColumns([
+  'DATE',       // Col A
+  'COMPANY',    // Col B
+  'ROLE',       // Col C
+  'SUBJECT',    // Col D
+  'STATUS',     // Col E
+  'SENDER',     // Col F
+  'LINK',       // Col G
+  'THREAD_ID',  // Col H
+  'KEY',        // Col I
+]);
+
+/**
+ * 0-based array column indices (plus `TOTAL`) for the Applications sheet.
+ */
+const APPLICATIONS_COLUMNS = defineColumns([
+  'FIRST_DATE',     // Col A
+  'LATEST_DATE',    // Col B
+  'COMPANY',        // Col C
+  'ROLE',           // Col D
+  'HIGHEST_STAGE',  // Col E
+  'STATUS',         // Col F
+  'MSG_COUNT',      // Col G
+  'LATEST_SUBJECT', // Col H
+  'LINK',           // Col I
+  'THREAD_ID',      // Col J
+  'KEY',            // Col K
+]);
+
+/**
+ * 0-based array column indices (plus `TOTAL`) for the Status History sheet.
+ */
+const STATUS_HISTORY_COLUMNS = defineColumns([
+  'KEY',     // Col A
+  'COMPANY',     // Col B
+  'ROLE',        // Col C
+  'FROM_STATUS', // Col D
+  'TO_STATUS',   // Col E
+  'DATE',        // Col F
+  'SOURCE',      // Col G
+]);
+
+/**
+ * Ordered progression ranks for application statuses.
+ * Terminal/non-progressive statuses (e.g. 'Rejected') rank below 'Applied' (1)
+ * so they never overwrite a previously reached stage.
+ */
+const STAGE_RANK = Object.freeze({
+  Rejected: 0,
+  Applied: 1,
+  Hold: 2,
+  Interview: 3,
+  Offer: 4,
 });
 
-/**
- * 1-based column indices for the Applications sheet (aligned with Google Sheets APIs).
- */
-const APP_COLS = Object.freeze({
-  FIRST_DATE: 1,     // Col A
-  LATEST_DATE: 2,    // Col B
-  COMPANY: 3,        // Col C
-  ROLE: 4,           // Col D
-  HIGHEST_STAGE: 5,  // Col E
-  STATUS: 6,         // Col F
-  MSG_COUNT: 7,      // Col G
-  LATEST_SUBJECT: 8, // Col H
-  LINK: 9,           // Col I
-  THREAD_ID: 10,     // Col J
-  APP_KEY: 11,       // Col K
-  TOTAL: 11,
-});
+type ApplicationStatus = keyof typeof STAGE_RANK;
 
-/**
- * 1-based column indices for the Status History sheet.
- */
-const HISTORY_COLS = Object.freeze({
-  APP_KEY: 1,    // Col A
-  COMPANY: 2,    // Col B
-  ROLE: 3,       // Col C
-  FROM_STATUS: 4,// Col D
-  TO_STATUS: 5,  // Col E
-  DATE: 6,       // Col F
-  SOURCE: 7,     // Col G
-  TOTAL: 7,
-});
+type SheetDate = GoogleAppsScript.Base.Date | Date;
+type StatusHistorySource = 'Email Sync' | 'onEdit';
 
-type ApplicationStatus = 'Hold' | 'Rejected' | 'Offer' | 'Interview' | 'Applied'
+type EmailLogRow = [
+  date: SheetDate | string,
+  company: string,
+  role: string,
+  subject: string,
+  status: ApplicationStatus,
+  sender: string,
+  link: string,
+  threadId: string,
+  key: string,
+];
 
-/**
- * @typedef {'Hold' | 'Rejected' | 'Offer' | 'Interview' | 'Applied'} ApplicationStatus
- */
+type ApplicationRow = [
+  firstDate: SheetDate | string,
+  latestDate: SheetDate | string,
+  company: string,
+  role: string,
+  highestStage: ApplicationStatus,
+  status: ApplicationStatus,
+  msgCount: number,
+  latestSubject: string,
+  link: string,
+  threadId: string,
+  key: string,
+];
 
-/**
- * @property {ApplicationStatus} status - The status returned if any rule condition matches.
- * @property {string[]} [phrases] - Substrings to match against normalized text.
- * @property {RegExp[]} [patterns] - Regular expressions to test against normalized text.
- */
+type StatusHistoryRow = [
+  key: string,
+  company: string,
+  role: string,
+  fromStatus: string,
+  toStatus: string,
+  date: SheetDate | string,
+  source: StatusHistorySource,
+];
+
+type StatusRule = {
+  /** The status returned if any rule condition matches. */
+  status: ApplicationStatus;
+} & (
+  | {
+      /** Substrings to match against normalized text. */
+      phrases: readonly string[];
+      /** Regular expressions to test against normalized text. */
+      patterns?: readonly RegExp[];
+    }
+  | {
+      /** Substrings to match against normalized text. */
+      phrases?: readonly string[];
+      /** Regular expressions to test against normalized text. */
+      patterns: readonly RegExp[];
+    }
+);
 
 const SHEETS = Object.freeze({
   emailLog: 'Email Log',
@@ -68,7 +148,7 @@ const SHEETS = Object.freeze({
 const LABEL_NAME = 'Job-Applications';
 const THREADS_COUNT = 500;
 
-const GENERIC_AT_DOMAINS = [
+const GENERIC_AT_DOMAINS: readonly string[] = Object.freeze([
   'greenhouse-mail.io',
   'ashbyhq.com',
   'lever.co',
@@ -81,14 +161,14 @@ const GENERIC_AT_DOMAINS = [
   'manatal.com',
   'rippling.com',
   'gmail.com'
-];
+]);
 
-const IGNORED_DOMAIN_TOKENS = new Set([
+const IGNORED_DOMAIN_TOKENS: ReadonlySet<string> = new Set([
   'no-reply', 'noreply', 'mail', 'careers', 'joinus', 'hire',
   'app', 'ats', 'com', 'co', 'il', 'io', 'ai', 'vc', 'security'
 ]);
 
-const KNOWN_COMPANIES = new Map([
+const KNOWN_COMPANIES: ReadonlyMap<string, string> = new Map([
   ['catonetworks', 'Cato Networks'],
   ['risecodes', 'Rise'],
   ['jeenai', 'Jeen.ai'],
@@ -107,13 +187,6 @@ const KNOWN_COMPANIES = new Map([
   ['blackrabbit', 'Black Rabbit']
 ]);
 
-const STAGE_RANK = Object.freeze({
-  'Applied': 1,
-  'Hold': 2,
-  'Interview': 3,
-  'Offer': 4
-});
-
 // Pre-compiled Frozen Regex Groups
 const REGEX = Object.freeze({
   normalize: Object.freeze({
@@ -121,7 +194,8 @@ const REGEX = Object.freeze({
     curlySingleQuotes: /[’‘]/g,
     edgePunctuation: /^[,.\-–—:|!?\s]+|[,.\-–—:|!?\s]+$/g,
     trailingDashSuffix: /\s+(?:[-–—])\s+(?![^(]*\)).*$/,
-    mergedTitleAtSuffix: /\b(engineer|developer)at\b.*/i
+    mergedTitleAtSuffix: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer)at\b.*/i,
+    slugSeparators: /[-_\s]+/
   }),
   role: Object.freeze({
     titleKeywords: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer|devops|sre|fullstack|full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|ai|ml)\b/i,
@@ -130,15 +204,17 @@ const REGEX = Object.freeze({
     subjectInterestIn: /\binterest in\s+(?:the\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:with|at)\b)/i,
     subjectStandaloneTitle: /^(?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect)$/i,
     bodyApplication: /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
-    bodyThanksForApplying: /\b(?:thanks|thank you)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/i,
-    bodyReceivedApplication: /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|(?:\s+and\s+we\b)|\.|!|$))/i
+    bodyThanksForApplying: /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
+    bodyReceivedApplication: /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i
   }),
   company: Object.freeze({
-    subjectPrepositions: Object.freeze([
-      /\b(?:at|@)\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,40}?)(?:\s*[-|!?.]|$)/i,
-      /\bto\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i
+    subjectPatterns: Object.freeze([
+      /(?:\bat\b|@)\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,40}?)(?:\s*[-|!?.]|$)/i,
+      /\b(?:applying|applied|application)\s+to\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i,
+      /\byour application for\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i
     ]),
-    subjectApplicationFor: /\byour application for\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i,
+    nonCompanyPhrases: /^(?:our|the|your|my|this|that|a|an)\b|\b(?:team|department|call|chat|meeting|interview|schedule)\b/i,
+    publicSuffix: /\.(?:co|com|org|net|gov|edu)\.[a-z]{2}$|\.[a-z]{2,}$/,
     comeetSubdomain: /^([^.]+)\.comeet-notifications\.com$/
   }),
   sender: Object.freeze({
@@ -159,44 +235,44 @@ const REGEX = Object.freeze({
       /\bcalendly\.com\b/,
       /\binterview\s+(?:invitation|confirmation|scheduled)\b/,
       /\bmove\s+forward\s+with\s+(?:an?\s+)?interview\b/
-    ])
+    ]),
+    rejectionSignals: Object.freeze([
+      /\bunfortunately,?\s+we\s+(?:will\s+not|won't|cannot|can't|are\s+(?:unable|not\s+able))\b/,
+    ]),
   })
 });
 
-const REJECTION_PHRASES = [
-  'unfortunately',
+const REJECTION_PHRASES: readonly string[] = Object.freeze([
   'regret to inform',
   'not moving forward',
   'not be moving forward',
   'not to move forward',
   'decided not to move forward',
   'other candidates',
-  'move forward with other candidates',
   'rejected after resume review',
   'did not find a match',
   'found our match',
   'not quite the right fit',
   'not a perfect match',
   "won't be inviting",
-  'will not be inviting',
-  'not be inviting you to the next stage',
+  'not be inviting',
   'unable to move forward',
   'not able to move forward',
   'will not be proceeding'
-];
+]);
 
 /**
  * Ordered list of rules evaluated sequentially by priority.
- * @type {StatusRule[]}
  */
-const STATUS_RULES = [
-  {
-    status: 'Hold',
-    phrases: ['on hold', 'put on hold', 'processes on hold'],
-  },
+const STATUS_RULES: readonly StatusRule[] = Object.freeze([
   {
     status: 'Rejected',
     phrases: REJECTION_PHRASES,
+    patterns: REGEX.status.rejectionSignals,
+  },
+  {
+    status: 'Hold',
+    phrases: ['on hold', 'put on hold', 'processes on hold'],
   },
   {
     status: 'Offer',
@@ -206,23 +282,26 @@ const STATUS_RULES = [
     status: 'Interview',
     patterns: REGEX.status.interviewSignals,
   },
-];
+]);
 
-/**
- * @typedef {Object} RoleExtractionRule
- * @property {RegExp} pattern - Regex with a capture group for the role title (or full-match if `useFullMatch` is true).
- * @property {'subject' | 'body'} source - Which normalized text field to match against.
- * @property {number} [maxLength=Infinity] - Optional maximum character length for the candidate title.
- * @property {boolean} [useFullMatch=false] - Whether to evaluate the entire source string rather than capture group 1.
- * @property {(candidate: string) => string} [transform] - Optional cleanup function applied after validation.
- */
+type RoleExtractionRule = {
+  /** Regex with a capture group for the role title (or full-match if `useFullMatch` is true). */
+  pattern: RegExp;
+  /** Which normalized text field to match against. */
+  source: 'subject' | 'body';
+  /** Optional maximum character length for the candidate title (defaults to `Infinity`). */
+  maxLength?: number;
+  /** Whether to evaluate the entire source string rather than capture group 1 (defaults to `false`). */
+  useFullMatch?: boolean;
+  /** Optional cleanup function applied after validation. */
+  transform?: (candidate: string) => string;
+};
 
 /**
  * Ordered extraction rules evaluated from highest-confidence subject patterns
  * down to email body fallback patterns.
- * @type {RoleExtractionRule[]}
  */
-const ROLE_EXTRACTION_RULES = [
+const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = Object.freeze([
   {
     pattern: REGEX.role.subjectApplyingFor,
     source: 'subject',
@@ -255,4 +334,4 @@ const ROLE_EXTRACTION_RULES = [
     source: 'body',
     maxLength: 85,
   },
-];
+]);

@@ -1,12 +1,8 @@
 /**
  * Extracts a job role title from an email's subject and body text using a
  * prioritized set of extraction rules.
- *
- * @param {string | null | undefined} [subject=''] - The raw email subject line.
- * @param {string | null | undefined} [bodyText=''] - The plain-text email body.
- * @returns {string} The cleaned job role title, or an empty string if none matched.
  */
-function extractRole(subject, bodyText) {
+function extractRole(subject?: string | null, bodyText?: string | null): string {
   const sources = {
     subject: normalizeWhitespace(subject),
     body: normalizeWhitespace(bodyText),
@@ -22,38 +18,38 @@ function extractRole(subject, bodyText) {
 
 /**
  * Evaluates a single role extraction rule against normalized text.
- *
- * @param {string} text - Normalized subject or body text.
- * @param {RoleExtractionRule} rule - The rule definition to apply.
- * @returns {string | null} The validated and cleaned role title, or null if unmatched.
  */
-function matchRoleRule(text, rule) {
+function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
   if (!text) return null;
 
+  let rawCandidate: string | undefined;
   if (rule.useFullMatch) {
-    return rule.pattern.test(text) ? text : null;
+    if (!rule.pattern.test(text)) return null;
+    rawCandidate = text;
+  } else {
+    rawCandidate = text.match(rule.pattern)?.[1];
   }
 
-  const rawMatch = text.match(rule.pattern)?.[1];
-  if (!rawMatch) return null;
+  if (!rawCandidate) return null;
 
-  const candidate = rawMatch.trim().replace(REGEX.normalize.edgePunctuation, '').trim();
+  let candidate = rawCandidate.trim().replace(REGEX.normalize.edgePunctuation, '').trim();
+  if (rule.transform) {
+    candidate = rule.transform(candidate);
+  }
+
   const maxLength = rule.maxLength ?? Infinity;
-
   if (!candidate || candidate.length > maxLength || !REGEX.role.titleKeywords.test(candidate)) {
     return null;
   }
 
-  return rule.transform ? rule.transform(candidate) : candidate;
+  return candidate;
 }
 
 /**
  * Detects the current job application status from email or message text.
- *
- * @param {string | null | undefined} [text=''] - The raw text to analyze.
- * @returns {ApplicationStatus} The matched status, defaulting to 'Applied'.
+ * Defaults to 'Applied' when no rule matches.
  */
-function detectStatus(text) {
+function detectStatus(text?: string | null): ApplicationStatus {
   const normalized = normalizeWhitespace(text)
     .replace(REGEX.normalize.curlySingleQuotes, "'")
     .toLowerCase();
@@ -70,40 +66,28 @@ function detectStatus(text) {
 /**
  * Extracts a company name from an email's sender and subject lines using a
  * prioritized fallback chain: subject lines -> sender display name -> email domain.
- *
- * @param {string | null | undefined} sender - The raw email sender header (e.g., "Jane via Greenhouse <no-reply@greenhouse.io>").
- * @param {string | null | undefined} subject - The email subject line.
- * @returns {string} The extracted company name, or the trimmed sender string as a fallback.
  */
-function extractCompany(sender, subject) {
+function extractCompany(sender?: string | null, subject?: string | null): string {
   const safeSender = normalizeWhitespace(sender);
   const safeSubject = normalizeWhitespace(subject);
 
-  return (
+  const company =
     extractCompanyFromSubject(safeSubject) ||
     extractCompanyFromDisplayName(safeSender) ||
-    extractCompanyFromDomain(safeSender) ||
-    safeSender
-  );
+    extractCompanyFromDomain(safeSender);
+
+  return company ? resolveKnownCompany(company) : '';
 }
 
 /**
  * Attempts to extract a non-role company name from subject patterns.
- *
- * @param {string} cleanSubject - Normalized, trimmed subject line.
- * @returns {string | null} The matched company name, or null if none found.
  */
-function extractCompanyFromSubject(cleanSubject) {
+function extractCompanyFromSubject(cleanSubject: string): string | null {
   if (!cleanSubject) return null;
 
-  const subjectPatterns = [
-    ...REGEX.company.subjectPrepositions,
-    REGEX.company.subjectApplicationFor,
-  ];
-
-  for (const pattern of subjectPatterns) {
+  for (const pattern of REGEX.company.subjectPatterns) {
     const candidate = cleanSubject.match(pattern)?.[1]?.trim();
-    if (candidate && !isRoleLike(candidate)) {
+    if (candidate && !isRoleLike(candidate) && !REGEX.company.nonCompanyPhrases.test(candidate)) {
       return candidate;
     }
   }
@@ -113,11 +97,8 @@ function extractCompanyFromSubject(cleanSubject) {
 
 /**
  * Extracts and cleans a company name from the sender's display name.
- *
- * @param {string} sender - The raw sender header.
- * @returns {string | null} The cleaned display name, or null if generic/invalid.
  */
-function extractCompanyFromDisplayName(sender) {
+function extractCompanyFromDisplayName(sender: string): string | null {
   const rawName = sender.match(REGEX.sender.displayName)?.[1]?.trim();
   if (!rawName) return null;
 
@@ -136,15 +117,15 @@ function extractCompanyFromDisplayName(sender) {
 
 /**
  * Extracts and formats a company name from the sender's email domain.
- *
- * @param {string} sender - The raw sender header.
- * @returns {string | null} The formatted company name, or null if domain is generic/unusable.
  */
-function extractCompanyFromDomain(sender) {
+function extractCompanyFromDomain(sender: string): string | null {
   const rawEmail = sender.match(REGEX.sender.angleBracketEmail)?.[1] ?? sender;
   const domainPart = rawEmail.toLowerCase().trim().split('@')[1] ?? '';
 
-  if (!domainPart || GENERIC_AT_DOMAINS.some((domain) => domainPart.includes(domain))) {
+  const isGenericDomain = GENERIC_AT_DOMAINS.some(
+    (domain) => domainPart === domain || domainPart.endsWith(`.${domain}`)
+  );
+  if (!domainPart || isGenericDomain) {
     return null;
   }
 
@@ -153,44 +134,42 @@ function extractCompanyFromDomain(sender) {
     return formatSlug(comeetSlug);
   }
 
-  const domainTokens = domainPart
+  const domainWithoutTld = domainPart.replace(REGEX.company.publicSuffix, '');
+  const domainTokens = domainWithoutTld
     .split('.')
-    .filter((token) => !IGNORED_DOMAIN_TOKENS.has(token));
+    .filter((token) => token && !IGNORED_DOMAIN_TOKENS.has(token));
 
-  return domainTokens.length > 0 ? formatSlug(domainTokens.at(-1)) : null;
+  return domainTokens.length > 0 ? formatSlug(domainTokens[domainTokens.length - 1]) : null;
+}
+
+/**
+ * Resolves a known company alias to its canonical display name if present.
+ */
+function resolveKnownCompany(name: string): string {
+  return KNOWN_COMPANIES.get(name.toLowerCase()) ?? name;
 }
 
 /**
  * Checks whether a given string resembles a job role or position title.
- *
- * @param {string | null | undefined} value - The candidate text to test.
- * @returns {boolean} True if the value matches role title keywords or generic role terms.
  */
-function isRoleLike(value) {
-  const normalized = (value ?? '').trim();
-  if (!normalized) return false;
+function isRoleLike(value: string): boolean {
+  if (!value) return false;
 
   const { titleKeywords, genericTerms } = REGEX.role;
-  return titleKeywords.test(normalized) || genericTerms.test(normalized);
+  return titleKeywords.test(value) || genericTerms.test(value);
 }
 
 /**
  * Formats a company slug into a clean display name, checking known overrides first.
- *
- * @param {string | null | undefined} [slug=''] - The raw company slug (e.g., "openai", "jane-street").
- * @returns {string} The formatted company name.
  */
-function formatSlug(slug) {
-  const trimmed = (slug ?? '').trim();
-  if (!trimmed) return '';
-
-  const lower = trimmed.toLowerCase();
-  if (KNOWN_COMPANIES.has(lower)) {
-    return KNOWN_COMPANIES.get(lower);
+function formatSlug(slug: string): string {
+  const knownCompany = KNOWN_COMPANIES.get(slug.toLowerCase());
+  if (knownCompany) {
+    return knownCompany;
   }
 
-  return trimmed
-    .split(/[-_\s]+/)
+  return slug
+    .split(REGEX.normalize.slugSeparators)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(' ');
 }

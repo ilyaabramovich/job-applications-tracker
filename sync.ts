@@ -1,132 +1,234 @@
-/**
- * @typedef {Object} SyncState
- * @property {any[][]} logData - Existing rows from the Email Log sheet.
- * @property {any[][]} appsData - Existing rows from the Applications sheet.
- * @property {Map<string, TrackedRowEntry>} logByThreadId - Lookup of log rows by Gmail thread ID.
- * @property {Map<string, TrackedRowEntry>} appByKey - Lookup of application rows by normalized company+role key.
- * @property {Map<string, TrackedRowEntry>} appByThreadId - Lookup of application rows by Gmail thread ID.
- * @property {any[][]} newLogRows - New rows queued to append to Email Log.
- * @property {any[][]} newAppRows - New rows queued to append to Applications.
- * @property {any[][]} newHistoryRows - New status transition rows queued to append to Status History.
- */
+type SyncState = {
+  /** Existing rows from the Email Log sheet. */
+  logData: EmailLogRow[];
+  /** Existing rows from the Applications sheet. */
+  applicationsData: ApplicationRow[];
+  /** Lookup of log rows by Gmail thread ID. */
+  logByThreadId: Map<string, TrackedRowEntry<EmailLogRow>>;
+  /** Lookup of application rows by normalized company+role key. */
+  applicationByKey: Map<string, TrackedRowEntry<ApplicationRow>>;
+  /** Lookup of application rows by Gmail thread ID. */
+  applicationByThreadId: Map<string, TrackedRowEntry<ApplicationRow>>;
+  /** New rows queued to append to Email Log. */
+  newLogRows: EmailLogRow[];
+  /** New rows queued to append to Applications. */
+  newApplicationsRows: ApplicationRow[];
+  /** New status transition rows queued to append to Status History. */
+  newStatusHistoryRows: StatusHistoryRow[];
+  /** Zero-based row indices in logData modified during sync. */
+  dirtyLogRows: Set<number>;
+  /** Zero-based row indices in applicationsData modified during sync. */
+  dirtyApplicationRows: Set<number>;
+};
+
+type ApplicationDetails = {
+  key: string;
+  company: string;
+  role: string;
+  status: ApplicationStatus;
+  firstDate: SheetDate;
+  latestDate: SheetDate;
+  latestSubject: string;
+  emailLink: string;
+  threadId: string;
+  messageCount: number;
+};
+
+const SEARCH_OVERLAP_SECONDS = 300;
 
 /**
  * Synchronizes labeled Gmail job-application threads into the Email Log,
  * Applications, and Status History Google Sheets using batched reads and writes.
- *
- * @returns {void}
  */
-function syncJobApplications() {
-  const logSheet = loadSheet(SHEETS.emailLog);
-  const appsSheet = loadSheet(SHEETS.applications);
-  const historySheet = loadSheet(SHEETS.statusHistory);
+function syncJobApplications(): void {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10_000)) return;
 
-  const props = PropertiesService.getScriptProperties();
-  const lastSyncMs = Number(props.getProperty('LAST_SYNC_MS') || 0);
-  const searchQuery = lastSyncMs > 0 ? `label:${LABEL_NAME} newer_than:7d` : `label:${LABEL_NAME}`;
+  try {
+    const logSheet = loadSheet(SHEETS.emailLog);
+    const applicationsSheet = loadSheet(SHEETS.applications);
+    const historySheet = loadSheet(SHEETS.statusHistory);
 
-  const threads = GmailApp.search(searchQuery, 0, THREADS_COUNT);
-  if (!threads.length) return;
+    const props = PropertiesService.getScriptProperties();
+    const lastSyncMs = Number(props.getProperty('LAST_SYNC_MS') || 0);
+    const searchQuery = buildSearchQuery(lastSyncMs);
 
-  const state = loadSyncState(logSheet, appsSheet);
-  let maxSeenDateMs = lastSyncMs;
+    const threads = fetchThreads(searchQuery);
+    if (!threads.length) return;
 
-  for (const thread of threads) {
-    const lastMsgMs = thread.getLastMessageDate()?.getTime() ?? 0;
-    if (lastMsgMs > maxSeenDateMs) maxSeenDateMs = lastMsgMs;
+    // Process oldest-to-newest so FIRST_DATE, LATEST_DATE, and Status History stay chronological.
+    threads.reverse();
 
-    const threadId = thread.getId();
-    const existingLog = state.logByThreadId.get(threadId);
+    const state = loadSyncState(logSheet, applicationsSheet);
+    let maxSeenDateMs = lastSyncMs;
 
-    if (existingLog && lastSyncMs > 0 && lastMsgMs <= lastSyncMs) {
-      continue;
+    for (const thread of threads) {
+      const lastMsgMs = thread.getLastMessageDate()?.getTime() ?? 0;
+      if (lastMsgMs > maxSeenDateMs) maxSeenDateMs = lastMsgMs;
+
+      const threadId = thread.getId();
+      const existingLog = state.logByThreadId.get(threadId);
+
+      if (existingLog && lastSyncMs > 0 && lastMsgMs <= lastSyncMs) {
+        continue;
+      }
+
+      processThread(thread, existingLog, state, lastSyncMs);
     }
 
-    processThread(thread, existingLog, state);
-  }
+    persistSyncState(logSheet, applicationsSheet, historySheet, state);
 
-  persistSyncState(logSheet, appsSheet, historySheet, state);
-
-  if (maxSeenDateMs > lastSyncMs) {
-    props.setProperty('LAST_SYNC_MS', String(maxSeenDateMs));
+    if (maxSeenDateMs > lastSyncMs) {
+      props.setProperty('LAST_SYNC_MS', String(maxSeenDateMs));
+    }
+  } finally {
+    lock.releaseLock();
   }
 }
 
 /**
- * Loads existing Email Log and Applications rows into indexed in-memory maps.
- *
- * @param {GoogleAppsScript.Spreadsheet.Sheet} logSheet
- * @param {GoogleAppsScript.Spreadsheet.Sheet} appsSheet
- * @returns {SyncState}
+ * Builds the Gmail search query, using an overlap window derived from `lastSyncMs`.
  */
-function loadSyncState(logSheet, appsSheet) {
-  const logData = readSheetRows(logSheet, LOG_COLS.TOTAL);
-  const logByThreadId = new Map();
+function buildSearchQuery(lastSyncMs: number): string {
+  if (lastSyncMs <= 0) return `label:${LABEL_NAME}`;
+  const afterSeconds = Math.max(0, Math.floor(lastSyncMs / 1000) - SEARCH_OVERLAP_SECONDS);
+  return `label:${LABEL_NAME} after:${afterSeconds}`;
+}
+
+/**
+ * Fetches all matching Gmail threads in batches of `THREADS_COUNT`.
+ */
+function fetchThreads(searchQuery: string): GoogleAppsScript.Gmail.GmailThread[] {
+  const threads: GoogleAppsScript.Gmail.GmailThread[] = [];
+  let start = 0;
+
+  while (true) {
+    const batch = GmailApp.search(searchQuery, start, THREADS_COUNT);
+    threads.push(...batch);
+    if (batch.length < THREADS_COUNT) break;
+    start += batch.length;
+  }
+
+  return threads;
+}
+
+/**
+ * Loads existing Email Log and Applications rows into indexed in-memory maps.
+ */
+function loadSyncState(
+  logSheet: GoogleAppsScript.Spreadsheet.Sheet,
+  applicationsSheet: GoogleAppsScript.Spreadsheet.Sheet
+): SyncState {
+  const logData = readSheetRows<EmailLogRow>(logSheet, EMAIL_LOG_COLUMNS.TOTAL);
+  const logByThreadId = new Map<string, TrackedRowEntry<EmailLogRow>>();
 
   logData.forEach((row, rowIndex) => {
-    const threadId = String(row[colIdx(LOG_COLS.THREAD_ID)] || '');
+    const threadId = String(row[EMAIL_LOG_COLUMNS.THREAD_ID] ?? '');
     if (threadId) {
-      logByThreadId.set(threadId, { rowIndex, row, dirty: false });
+      logByThreadId.set(threadId, { rowIndex, row });
     }
   });
 
-  const appsData = readSheetRows(appsSheet, APP_COLS.TOTAL);
-  const appByKey = new Map();
-  const appByThreadId = new Map();
+  const applicationsData = readSheetRows<ApplicationRow>(applicationsSheet, APPLICATIONS_COLUMNS.TOTAL);
+  const applicationByKey = new Map<string, TrackedRowEntry<ApplicationRow>>();
+  const applicationByThreadId = new Map<string, TrackedRowEntry<ApplicationRow>>();
 
-  appsData.forEach((row, rowIndex) => {
-    const company = String(row[colIdx(APP_COLS.COMPANY)] || '');
-    const role = String(row[colIdx(APP_COLS.ROLE)] || '');
-    const key = String(row[colIdx(APP_COLS.APP_KEY)] || buildAppKey(company, role)).toLowerCase();
-    const threadId = String(row[colIdx(APP_COLS.THREAD_ID)] || '');
-    const entry = { rowIndex, row, dirty: false };
+  applicationsData.forEach((row, rowIndex) => {
+    const company = String(row[APPLICATIONS_COLUMNS.COMPANY] ?? '');
+    const role = String(row[APPLICATIONS_COLUMNS.ROLE] ?? '');
+    const key = String(row[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(company, role)).toLowerCase();
+    const threadId = String(row[APPLICATIONS_COLUMNS.THREAD_ID] ?? '');
+    const entry: TrackedRowEntry<ApplicationRow> = { rowIndex, row };
 
-    if (key) appByKey.set(key, entry);
-    if (threadId) appByThreadId.set(threadId, entry);
+    if (key) applicationByKey.set(key, entry);
+    if (threadId) applicationByThreadId.set(threadId, entry);
   });
 
   return {
     logData,
-    appsData,
+    applicationsData,
     logByThreadId,
-    appByKey,
-    appByThreadId,
+    applicationByKey,
+    applicationByThreadId,
     newLogRows: [],
-    newAppRows: [],
-    newHistoryRows: [],
+    newApplicationsRows: [],
+    newStatusHistoryRows: [],
+    dirtyLogRows: new Set<number>(),
+    dirtyApplicationRows: new Set<number>(),
   };
+}
+
+/**
+ * Scans messages in a thread from newest to oldest and returns the latest
+ * non-'Applied' status, defaulting to 'Applied'.
+ */
+function detectThreadStatus(messages: GoogleAppsScript.Gmail.GmailMessage[]): ApplicationStatus {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    const text = `${msg.getSubject() || ''} ${msg.getPlainBody() || ''}`.trim();
+    const status = detectStatus(text);
+    if (status !== 'Applied') return status;
+  }
+
+  return 'Applied';
+}
+
+/**
+ * Converts a sheet cell value (Date, timestamp, or date string) to epoch milliseconds.
+ */
+function toTimestampMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'getTime' in value &&
+    typeof (value as { getTime: unknown }).getTime === 'function'
+  ) {
+    return (value as GoogleAppsScript.Base.Date).getTime();
+  }
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
 }
 
 /**
  * Extracts metadata from a Gmail thread and updates in-memory log, application,
  * and status-history collections.
- *
- * @param {GoogleAppsScript.Gmail.GmailThread} thread
- * @param {TrackedRowEntry | undefined} existingLog
- * @param {SyncState} state
- * @returns {void}
  */
-function processThread(thread, existingLog, state) {
+function processThread(
+  thread: GoogleAppsScript.Gmail.GmailThread,
+  existingLog: TrackedRowEntry<EmailLogRow> | undefined,
+  state: SyncState,
+  lastSyncMs: number
+): void {
   const threadId = thread.getId();
   const messages = thread.getMessages();
+  if (!messages.length) return;
+
   const firstMsg = messages[0];
-  const latestMsg = messages.at(-1);
+  const latestMsg = messages[messages.length - 1];
 
   const subject = (firstMsg.getSubject() || '').trim();
   const latestSubject = (latestMsg.getSubject() || subject).trim();
   const sender = (firstMsg.getFrom() || '').trim();
   const firstDate = firstMsg.getDate();
   const latestDate = latestMsg.getDate();
-  const combinedText = `${latestMsg.getSubject() || ''} ${latestMsg.getPlainBody() || ''}`.trim();
-  const status = detectStatus(combinedText);
+  const emailLink = thread.getPermalink();
+  const status = detectThreadStatus(messages);
 
   if (!existingLog) {
-    const emailLink = thread.getPermalink();
     const company = extractCompany(sender, subject);
-    const role = extractRole(subject, combinedText);
-    const appKey = buildAppKey(company, role);
+    const bodyForRole =
+      firstMsg === latestMsg
+        ? firstMsg.getPlainBody()
+        : `${firstMsg.getPlainBody() || ''} ${latestMsg.getPlainBody() || ''}`;
+    const role = extractRole(subject, bodyForRole);
+    const key = buildApplicationKey(company, role);
 
-    const logRow = [
+    const logRow: EmailLogRow = [
       latestDate,
       company,
       role,
@@ -135,13 +237,13 @@ function processThread(thread, existingLog, state) {
       sender,
       emailLink,
       threadId,
-      appKey,
+      key,
     ];
     state.newLogRows.push(logRow);
-    state.logByThreadId.set(threadId, { rowIndex: -1, row: logRow, dirty: false });
+    state.logByThreadId.set(threadId, { rowIndex: null, row: logRow });
 
     upsertApplication(state, {
-      appKey,
+      key,
       company,
       role,
       status,
@@ -155,51 +257,110 @@ function processThread(thread, existingLog, state) {
     return;
   }
 
-  if (status === 'Applied') return;
+  const logRow = existingLog.row;
+  const oldLogStatus = parseApplicationStatus(logRow[EMAIL_LOG_COLUMNS.STATUS]);
+  let logChanged = false;
 
-  if (existingLog.row[colIdx(LOG_COLS.STATUS)] !== status) {
-    existingLog.row[colIdx(LOG_COLS.STATUS)] = status;
-    existingLog.dirty = true;
+  if (latestDate.getTime() > toTimestampMs(logRow[EMAIL_LOG_COLUMNS.DATE])) {
+    logRow[EMAIL_LOG_COLUMNS.DATE] = latestDate;
+    logRow[EMAIL_LOG_COLUMNS.SUBJECT] = latestSubject;
+    logChanged = true;
+  }
+  if (status !== oldLogStatus && (status !== 'Applied' || oldLogStatus === 'Applied')) {
+    logRow[EMAIL_LOG_COLUMNS.STATUS] = status;
+    logChanged = true;
+  }
+  if (logChanged && existingLog.rowIndex !== null) {
+    state.dirtyLogRows.add(existingLog.rowIndex);
   }
 
-  const existingApp = state.appByThreadId.get(threadId);
-  if (existingApp && existingApp.row[colIdx(APP_COLS.STATUS)] !== status) {
-    const r = existingApp.row;
-    const oldStatus = r[colIdx(APP_COLS.STATUS)] || 'Applied';
-    const company = r[colIdx(APP_COLS.COMPANY)] || '';
-    const role = r[colIdx(APP_COLS.ROLE)] || '';
-    const appKey = r[colIdx(APP_COLS.APP_KEY)] || buildAppKey(company, role);
+  const existingApplication = state.applicationByThreadId.get(threadId);
+  if (!existingApplication) return;
 
-    r[colIdx(APP_COLS.LATEST_DATE)] = latestDate;
-    r[colIdx(APP_COLS.HIGHEST_STAGE)] = pickHigherStage(r[colIdx(APP_COLS.HIGHEST_STAGE)] || 'Applied', status);
-    r[colIdx(APP_COLS.STATUS)] = status;
-    r[colIdx(APP_COLS.LATEST_SUBJECT)] = latestSubject;
-    existingApp.dirty = true;
+  const newMessageDelta =
+    lastSyncMs > 0
+      ? messages.filter((msg) => (msg.getDate()?.getTime() ?? 0) > lastSyncMs).length
+      : 0;
 
-    state.newHistoryRows.push([appKey, company, role, oldStatus, status, latestDate, 'Email Sync']);
+  applyApplicationUpdate(state, existingApplication, {
+    key: String(logRow[EMAIL_LOG_COLUMNS.KEY] ?? ''),
+    company: String(logRow[EMAIL_LOG_COLUMNS.COMPANY] ?? ''),
+    role: String(logRow[EMAIL_LOG_COLUMNS.ROLE] ?? ''),
+    status,
+    firstDate,
+    latestDate,
+    latestSubject,
+    emailLink,
+    threadId,
+    messageDelta: newMessageDelta,
+  });
+}
+
+/**
+ * Applies an incoming thread update to an existing application row in memory
+ * and records any status transition in Status History.
+ */
+function applyApplicationUpdate(
+  state: SyncState,
+  entry: TrackedRowEntry<ApplicationRow>,
+  details: Omit<ApplicationDetails, 'messageCount'> & { messageDelta: number }
+): void {
+  const r = entry.row;
+  const oldStatus = parseApplicationStatus(r[APPLICATIONS_COLUMNS.STATUS]);
+  const currentHighest = parseApplicationStatus(r[APPLICATIONS_COLUMNS.HIGHEST_STAGE]);
+  const { status, firstDate, latestDate, latestSubject, emailLink, threadId, messageDelta } = details;
+
+  const existingFirstMs = toTimestampMs(r[APPLICATIONS_COLUMNS.FIRST_DATE]);
+  if (!existingFirstMs || firstDate.getTime() < existingFirstMs) {
+    r[APPLICATIONS_COLUMNS.FIRST_DATE] = firstDate;
+  }
+
+  if (latestDate.getTime() >= toTimestampMs(r[APPLICATIONS_COLUMNS.LATEST_DATE])) {
+    r[APPLICATIONS_COLUMNS.LATEST_DATE] = latestDate;
+    r[APPLICATIONS_COLUMNS.LATEST_SUBJECT] = latestSubject;
+    r[APPLICATIONS_COLUMNS.LINK] = emailLink;
+    r[APPLICATIONS_COLUMNS.THREAD_ID] = threadId;
+  }
+
+  r[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = pickHigherStage(currentHighest, status);
+
+  if (status !== 'Applied' || oldStatus === 'Applied') {
+    r[APPLICATIONS_COLUMNS.STATUS] = status;
+  }
+
+  if (messageDelta > 0) {
+    r[APPLICATIONS_COLUMNS.MSG_COUNT] = Number(r[APPLICATIONS_COLUMNS.MSG_COUNT] || 0) + messageDelta;
+  }
+
+  if (entry.rowIndex !== null) {
+    state.dirtyApplicationRows.add(entry.rowIndex);
+  }
+  state.applicationByThreadId.set(threadId, entry);
+
+  const effectiveCompany = details.company || String(r[APPLICATIONS_COLUMNS.COMPANY] ?? '');
+  const effectiveRole = details.role || String(r[APPLICATIONS_COLUMNS.ROLE] ?? '');
+  const effectiveKey =
+    details.key || String(r[APPLICATIONS_COLUMNS.KEY] || buildApplicationKey(effectiveCompany, effectiveRole));
+
+  if (status !== 'Applied' && oldStatus !== status) {
+    state.newStatusHistoryRows.push([
+      effectiveKey,
+      effectiveCompany,
+      effectiveRole,
+      oldStatus,
+      status,
+      latestDate,
+      'Email Sync',
+    ]);
   }
 }
 
 /**
  * Updates an existing application entry in memory or queues a new application row.
- *
- * @param {SyncState} state
- * @param {Object} details
- * @param {string} details.appKey
- * @param {string} details.company
- * @param {string} details.role
- * @param {ApplicationStatus} details.status
- * @param {GoogleAppsScript.Base.Date} details.firstDate
- * @param {GoogleAppsScript.Base.Date} details.latestDate
- * @param {string} details.latestSubject
- * @param {string} details.emailLink
- * @param {string} details.threadId
- * @param {number} details.messageCount
- * @returns {void}
  */
-function upsertApplication(state, details) {
+function upsertApplication(state: SyncState, details: ApplicationDetails): void {
   const {
-    appKey,
+    key,
     company,
     role,
     status,
@@ -211,32 +372,28 @@ function upsertApplication(state, details) {
     messageCount,
   } = details;
 
-  const normalizedKey = appKey.toLowerCase();
-  const existingApp = state.appByKey.get(normalizedKey) || state.appByThreadId.get(threadId);
+  const normalizedKey = key.toLowerCase();
+  const existingApplication =
+    (normalizedKey ? state.applicationByKey.get(normalizedKey) : undefined) ||
+    state.applicationByThreadId.get(threadId);
 
-  if (existingApp) {
-    const r = existingApp.row;
-    const oldStatus = r[colIdx(APP_COLS.STATUS)] || 'Applied';
-
-    r[colIdx(APP_COLS.LATEST_DATE)] = latestDate;
-    r[colIdx(APP_COLS.HIGHEST_STAGE)] = pickHigherStage(r[colIdx(APP_COLS.HIGHEST_STAGE)] || 'Applied', status);
-    if (status !== 'Applied' || oldStatus === 'Applied') {
-      r[colIdx(APP_COLS.STATUS)] = status;
-    }
-    r[colIdx(APP_COLS.MSG_COUNT)] = Number(r[colIdx(APP_COLS.MSG_COUNT)] || 0) + messageCount;
-    r[colIdx(APP_COLS.LATEST_SUBJECT)] = latestSubject;
-    r[colIdx(APP_COLS.LINK)] = emailLink;
-    r[colIdx(APP_COLS.THREAD_ID)] = threadId;
-    existingApp.dirty = true;
-    state.appByThreadId.set(threadId, existingApp);
-
-    if (status !== 'Applied' && oldStatus !== status) {
-      state.newHistoryRows.push([appKey, company, role, oldStatus, status, latestDate, 'Email Sync']);
-    }
+  if (existingApplication) {
+    applyApplicationUpdate(state, existingApplication, {
+      key,
+      company,
+      role,
+      status,
+      firstDate,
+      latestDate,
+      latestSubject,
+      emailLink,
+      threadId,
+      messageDelta: messageCount,
+    });
     return;
   }
 
-  const appRow = [
+  const applicationRow: ApplicationRow = [
     firstDate,
     latestDate,
     company,
@@ -247,33 +404,32 @@ function upsertApplication(state, details) {
     latestSubject,
     emailLink,
     threadId,
-    appKey,
+    key,
   ];
-  state.newAppRows.push(appRow);
+  state.newApplicationsRows.push(applicationRow);
 
-  const newEntry = { rowIndex: -1, row: appRow, dirty: false };
-  state.appByKey.set(normalizedKey, newEntry);
-  state.appByThreadId.set(threadId, newEntry);
+  const newEntry: TrackedRowEntry<ApplicationRow> = { rowIndex: null, row: applicationRow };
+  if (normalizedKey) state.applicationByKey.set(normalizedKey, newEntry);
+  state.applicationByThreadId.set(threadId, newEntry);
 
   if (status !== 'Applied') {
-    state.newHistoryRows.push([appKey, company, role, 'Applied', status, latestDate, 'Email Sync']);
+    state.newStatusHistoryRows.push([key, company, role, 'Applied', status, latestDate, 'Email Sync']);
   }
 }
 
 /**
  * Flushes modified rows and appends new rows across all target sheets.
- *
- * @param {GoogleAppsScript.Spreadsheet.Sheet} logSheet
- * @param {GoogleAppsScript.Spreadsheet.Sheet} appsSheet
- * @param {GoogleAppsScript.Spreadsheet.Sheet} historySheet
- * @param {SyncState} state
- * @returns {void}
  */
-function persistSyncState(logSheet, appsSheet, historySheet, state) {
-  flushDirtyRows(logSheet, state.logData, state.logByThreadId.values(), LOG_COLS.TOTAL);
-  flushDirtyRows(appsSheet, state.appsData, state.appByKey.values(), APP_COLS.TOTAL);
+function persistSyncState(
+  logSheet: GoogleAppsScript.Spreadsheet.Sheet,
+  applicationsSheet: GoogleAppsScript.Spreadsheet.Sheet,
+  historySheet: GoogleAppsScript.Spreadsheet.Sheet,
+  state: SyncState
+): void {
+  flushDirtyRows(logSheet, state.logData, state.dirtyLogRows, EMAIL_LOG_COLUMNS.TOTAL);
+  flushDirtyRows(applicationsSheet, state.applicationsData, state.dirtyApplicationRows, APPLICATIONS_COLUMNS.TOTAL);
 
-  appendRows(logSheet, state.newLogRows, LOG_COLS.TOTAL);
-  appendRows(appsSheet, state.newAppRows, APP_COLS.TOTAL);
-  appendRows(historySheet, state.newHistoryRows, HISTORY_COLS.TOTAL);
+  appendRows(logSheet, state.newLogRows, EMAIL_LOG_COLUMNS.TOTAL);
+  appendRows(applicationsSheet, state.newApplicationsRows, APPLICATIONS_COLUMNS.TOTAL);
+  appendRows(historySheet, state.newStatusHistoryRows, STATUS_HISTORY_COLUMNS.TOTAL);
 }

@@ -1,26 +1,33 @@
 /**
- * Compares two stage names against STAGE_RANK and returns the higher-ranked stage.
- * Defaults to currentStage on ties or if newStatus is unrecognized.
- *
- * @param {string} currentStage - The existing stage identifier.
- * @param {string} candidateStage - The incoming stage or status to evaluate.
- * @return {string} The stage with the higher rank.
+ * Validates an unknown cell value against STAGE_RANK, returning it as an
+ * ApplicationStatus or falling back to `fallback` if unrecognized.
  */
-function pickHigherStage(currentStage, candidateStage) {
-  const currentRank = STAGE_RANK[currentStage] ?? 1;
-  const candidateRank = STAGE_RANK[candidateStage] ?? 0;
-
-  return candidateRank > currentRank ? candidateStage : currentStage;
+function parseApplicationStatus(
+  value: unknown,
+  fallback: ApplicationStatus = 'Applied'
+): ApplicationStatus {
+  if (typeof value === 'string' && Object.prototype.hasOwnProperty.call(STAGE_RANK, value)) {
+    return value as ApplicationStatus;
+  }
+  return fallback;
 }
 
 /**
- * Builds a normalized, lowercase composite key from a company and role.
- *
- * @param {string|number} company - The company name.
- * @param {string|number} role - The job role or title.
- * @return {string} Normalized composite key (e.g., "acme corp | software engineer").
+ * Compares two statuses against STAGE_RANK and returns the higher-ranked status.
+ * Defaults to currentStage on ties or if candidateStage is unrecognized.
  */
-function buildAppKey(company, role) {
+function pickHigherStage(
+  currentStage: ApplicationStatus,
+  candidateStage: ApplicationStatus
+): ApplicationStatus {
+  return STAGE_RANK[candidateStage] > STAGE_RANK[currentStage] ? candidateStage : currentStage;
+}
+
+/**
+ * Builds a normalized composite key from a company and role.
+ * (e.g., "Acme Corp | Software Engineer")
+ */
+function buildApplicationKey(company: string, role: string): string {
   return [company, role]
     .map(val => normalizeWhitespace(val))
     .filter(Boolean)
@@ -30,18 +37,9 @@ function buildAppKey(company, role) {
 
 /**
  * Collapses whitespace runs and trims leading/trailing spaces.
- *
- * @param {string | null | undefined} value - Raw input string.
- * @returns {string} Normalized string.
  */
-function normalizeWhitespace(value) {
-  return (value ?? '').replace(REGEX.normalize.whitespaceRun, ' ').trim();
+function normalizeWhitespace(value?: string | null): string {
+  if (!value) return '';
+  
+  return value.replace(REGEX.normalize.whitespaceRun, ' ').trim();
 }
-
-/**
- * Converts a 1-based Google Sheets column index to a 0-based JS array index.
- *
- * @param {number} oneBasedCol - 1-based column number (e.g., Col A = 1).
- * @returns {number} 0-based array index.
- */
-const colIdx = (oneBasedCol) => oneBasedCol - 1;
