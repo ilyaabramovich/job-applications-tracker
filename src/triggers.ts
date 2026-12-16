@@ -7,12 +7,11 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const { range, value, oldValue } = event;
   if (!range || range.getNumRows() > 1 || range.getNumColumns() > 1) return;
 
-  const sheet = range.getSheet();
-  const row = range.getRow();
+  const rowIndex = range.getRow() - FIRST_DATA_ROW;
   if (
-    sheet.getName() !== SHEETS.applications ||
+    range.getSheet().getName() !== APPLICATIONS_TABLE.sheetName ||
     range.getColumn() - 1 !== APPLICATIONS_COLUMNS.STATUS ||
-    row < FIRST_DATA_ROW
+    rowIndex < 0
   ) {
     return;
   }
@@ -24,8 +23,8 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     return;
   }
 
-  const cells: unknown[] = sheet.getRange(row, 1, 1, APPLICATIONS_COLUMNS.COUNT).getValues()[0];
-  const application = parseApplicationRow(cells);
+  const applicationsTable = openTable(APPLICATIONS_TABLE);
+  const application = applicationsTable.readRow(rowIndex);
   const company = application[APPLICATIONS_COLUMNS.COMPANY];
   const role = application[APPLICATIONS_COLUMNS.ROLE];
   const currentHighest = parseApplicationStatus(application[APPLICATIONS_COLUMNS.HIGHEST_STAGE]);
@@ -38,7 +37,8 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   if (!transition) return;
 
   if (highestStage !== currentHighest) {
-    sheet.getRange(row, APPLICATIONS_COLUMNS.HIGHEST_STAGE + 1).setValue(highestStage);
+    application[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = highestStage;
+    applicationsTable.write({ updated: new Map([[rowIndex, application]]), appended: [] });
   }
 
   const historyRow = toStatusHistoryRow({
@@ -50,7 +50,6 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     SOURCE: 'Manual Edit',
   });
 
-  const statusHistorySheet = getSheet(SHEETS.statusHistory);
-  statusHistorySheet.appendRow(escapeFormulaCells(historyRow));
+  openTable(STATUS_HISTORY_TABLE).append([historyRow]);
   Logger.log(`onEdit: "${company} | ${role}" ${transition.fromStatus} -> ${transition.toStatus}`);
 }

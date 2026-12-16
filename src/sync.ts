@@ -10,9 +10,9 @@ function syncApplications(): void {
   }
 
   try {
-    const emailLogSheet = getSheet(SHEETS.emailLog);
-    const applicationsSheet = getSheet(SHEETS.applications);
-    const statusHistorySheet = getSheet(SHEETS.statusHistory);
+    const emailLogTable = openTable(EMAIL_LOG_TABLE);
+    const applicationsTable = openTable(APPLICATIONS_TABLE);
+    const statusHistoryTable = openTable(STATUS_HISTORY_TABLE);
 
     const props = PropertiesService.getScriptProperties();
     const lastSyncMs = Number(props.getProperty('LAST_SYNC_MS') || 0);
@@ -26,8 +26,8 @@ function syncApplications(): void {
     threads.reverse();
 
     const existing: ExistingRows = {
-      emailLog: readSheetRows(emailLogSheet, EMAIL_LOG_COLUMNS.COUNT, parseEmailLogRow),
-      applications: readSheetRows(applicationsSheet, APPLICATIONS_COLUMNS.COUNT, parseApplicationRow),
+      emailLog: emailLogTable.read(),
+      applications: applicationsTable.read(),
     };
     const loggedThreadIds = new Set(existing.emailLog.map((row) => row[EMAIL_LOG_COLUMNS.THREAD_ID]));
 
@@ -62,11 +62,9 @@ function syncApplications(): void {
         `status history +${changes.statusHistory.length}`
     );
 
-    writeUpdatedRows(emailLogSheet, changes.emailLog.updated, EMAIL_LOG_COLUMNS.COUNT);
-    writeUpdatedRows(applicationsSheet, changes.applications.updated, APPLICATIONS_COLUMNS.COUNT);
-    appendRows(emailLogSheet, changes.emailLog.appended, EMAIL_LOG_COLUMNS.COUNT);
-    appendRows(applicationsSheet, changes.applications.appended, APPLICATIONS_COLUMNS.COUNT);
-    appendRows(statusHistorySheet, changes.statusHistory, STATUS_HISTORY_COLUMNS.COUNT);
+    emailLogTable.write(changes.emailLog);
+    applicationsTable.write(changes.applications);
+    statusHistoryTable.append(changes.statusHistory);
 
     if (maxSeenDateMs > lastSyncMs) {
       props.setProperty('LAST_SYNC_MS', String(maxSeenDateMs));

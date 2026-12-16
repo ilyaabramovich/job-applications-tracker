@@ -121,12 +121,6 @@ type StatusHistoryShape = {
 };
 type StatusHistoryRow = RowOf<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>;
 
-const SHEETS = {
-  emailLog: 'Email Log',
-  applications: 'Applications',
-  statusHistory: 'Status History'
-} as const;
-
 function toCellString(value: unknown): string {
   return value == null ? '' : String(value);
 }
@@ -179,6 +173,36 @@ function parseApplicationRow(cells: unknown[]): ApplicationRow {
     THREAD_ID: toCellString,
   });
 }
+
+function parseStatusHistoryRow(cells: unknown[]): StatusHistoryRow {
+  return parseCells<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>(STATUS_HISTORY_COLUMN_NAMES, cells, {
+    COMPANY: toCellString,
+    ROLE: toCellString,
+    FROM_STATUS: toCellString,
+    TO_STATUS: toCellString,
+    DATE: toCellDate,
+    // Only this script writes the Source column.
+    SOURCE: (value) => toCellString(value) as StatusHistorySource,
+  });
+}
+
+const EMAIL_LOG_TABLE: TableSpec<EmailLogRow> = {
+  sheetName: 'Email Log',
+  columnCount: EMAIL_LOG_COLUMNS.COUNT,
+  parseRow: parseEmailLogRow,
+};
+
+const APPLICATIONS_TABLE: TableSpec<ApplicationRow> = {
+  sheetName: 'Applications',
+  columnCount: APPLICATIONS_COLUMNS.COUNT,
+  parseRow: parseApplicationRow,
+};
+
+const STATUS_HISTORY_TABLE: TableSpec<StatusHistoryRow> = {
+  sheetName: 'Status History',
+  columnCount: STATUS_HISTORY_COLUMNS.COUNT,
+  parseRow: parseStatusHistoryRow,
+};
 
 /**
  * Builds a row tuple from named values, so cells can't be put in the wrong column.
