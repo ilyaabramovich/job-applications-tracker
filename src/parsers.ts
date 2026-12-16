@@ -28,12 +28,25 @@ const GENERIC_SENDER_DOMAINS: readonly string[] = [
   'jobs2web.com',
   'manatal.com',
   'rippling.com',
-  'gmail.com'
+  'gmail.com',
 ];
 
 const IGNORED_DOMAIN_TOKENS: ReadonlySet<string> = new Set([
-  'no-reply', 'noreply', 'mail', 'careers', 'joinus', 'hire',
-  'app', 'ats', 'com', 'co', 'il', 'io', 'ai', 'vc', 'security'
+  'no-reply',
+  'noreply',
+  'mail',
+  'careers',
+  'joinus',
+  'hire',
+  'app',
+  'ats',
+  'com',
+  'co',
+  'il',
+  'io',
+  'ai',
+  'vc',
+  'security',
 ]);
 
 const KNOWN_COMPANIES: ReadonlyMap<string, string> = new Map([
@@ -52,7 +65,7 @@ const KNOWN_COMPANIES: ReadonlyMap<string, string> = new Map([
   ['hyperguest', 'HyperGuest'],
   ['linxsecurity', 'Linx Security'],
   ['legitsecurity', 'Legit Security'],
-  ['blackrabbit', 'Black Rabbit']
+  ['blackrabbit', 'Black Rabbit'],
 ]);
 
 // Pre-compiled regex groups
@@ -65,25 +78,32 @@ const REGEX = {
   role: {
     trailingDashSuffix: /\s+(?:[-–—])\s+(?![^(]*\)).*$/,
     mergedTitleAtSuffix: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer)at\b.*/i,
-    titleKeywords: /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer|devops|sre|fullstack|full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|ai|ml)\b/i,
+    titleKeywords:
+      /\b(engineer|developer|scientist|architect|manager|lead|analyst|programmer|devops|sre|fullstack|full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|ai|ml)\b/i,
     genericTerms: /\b(?:position|role|software)\b/i,
-    subjectApplyingFor: /\bapplying\s+(?:for|to)\s+(?:the\s+|our\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:at|with|@)\b|$)/i,
+    subjectApplyingFor:
+      /\bapplying\s+(?:for|to)\s+(?:the\s+|our\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:at|with|@)\b|$)/i,
     subjectInterestIn: /\binterest in\s+(?:the\s+)?(.+?)(?:\s+(?:position|role|job)\b|\s+(?:with|at)\b)/i,
-    subjectStandaloneTitle: /^((?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect))$/i,
-    bodyApplication: /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
-    bodyThanksForApplying: /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
-    bodyReceivedApplication: /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i
+    subjectStandaloneTitle:
+      /^((?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect))$/i,
+    bodyApplication:
+      /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
+    bodyThanksForApplying:
+      /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
+    bodyReceivedApplication:
+      /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i,
   },
   company: {
     subjectPatterns: [
       /(?:\bat\b|@)\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,40}?)(?:\s*[-|!?.]|$)/i,
       /\b(?:applying|applied|application)\s+to\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i,
-      /\byour application for\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i
+      /\byour application for\s+([A-Za-z0-9][A-Za-z0-9.\-&'\s]{1,35}?)(?:\s*[-|!?.]|$)/i,
     ],
-    nonCompanyPhrases: /^(?:our|the|your|my|this|that|a|an)\b|\b(?:team|department|call|chat|meeting|interview|schedule)\b/i,
+    nonCompanyPhrases:
+      /^(?:our|the|your|my|this|that|a|an)\b|\b(?:team|department|call|chat|meeting|interview|schedule)\b/i,
     publicSuffix: /\.(?:co|com|org|net|gov|edu)\.[a-z]{2}$|\.[a-z]{2,}$/,
     comeetSubdomain: /^([^.]+)\.comeet-notifications\.com$/,
-    slugSeparators: /[-_\s]+/
+    slugSeparators: /[-_\s]+/,
   },
   sender: {
     displayName: /^"?([^"<]+)"?\s*</,
@@ -91,7 +111,7 @@ const REGEX = {
     hiringTeamSuffix: /\s+hiring team$/i,
     genericDisplayName: /^(workable|no-reply|noreply|greenhouse|spark hire|via bob)$/i,
     hebrewOnly: /^[א-ת\s]+$/,
-    angleBracketEmail: /<([^>]+)>/
+    angleBracketEmail: /<([^>]+)>/,
   },
   status: {
     interviewSignals: [
@@ -102,12 +122,12 @@ const REGEX = {
       /\bwhat\s+(?:times|days)\s+work\b/,
       /\bcalendly\.com\b/,
       /\binterview\s+(?:invitation|confirmation|scheduled)\b/,
-      /\bmove\s+forward\s+with\s+(?:an?\s+)?interview\b/
+      /\bmove\s+forward\s+with\s+(?:an?\s+)?interview\b/,
     ],
     rejectionSignals: [
       /\bunfortunately,?\s+we\s+(?:will\s+not|won't|cannot|can't|are\s+(?:unable|not\s+able))\b/,
     ],
-  }
+  },
 } as const;
 
 const REJECTION_PHRASES: readonly string[] = [
@@ -126,7 +146,7 @@ const REJECTION_PHRASES: readonly string[] = [
   'not be inviting',
   'unable to move forward',
   'not able to move forward',
-  'will not be proceeding'
+  'will not be proceeding',
 ];
 
 /**
@@ -246,14 +266,12 @@ function matchRoleRule(text: string, rule: RoleExtractionRule): string | null {
  * Defaults to 'Applied' when no rule matches.
  */
 function detectStatus(text: string): ApplicationStatus {
-  const normalized = normalizeWhitespace(text)
-    .replace(REGEX.normalize.curlySingleQuotes, "'")
-    .toLowerCase();
+  const normalized = normalizeWhitespace(text).replace(REGEX.normalize.curlySingleQuotes, "'").toLowerCase();
 
   const match = STATUS_RULES.find(
     ({ phrases, patterns }) =>
       phrases?.some((phrase) => normalized.includes(phrase)) ||
-      patterns?.some((regex) => regex.test(normalized))
+      patterns?.some((regex) => regex.test(normalized)),
   );
 
   return match ? match.status : 'Applied';
@@ -319,7 +337,7 @@ function extractCompanyFromDomain(sender: string): string | null {
   const domainPart = rawEmail.toLowerCase().trim().split('@')[1] ?? '';
 
   const isGenericDomain = GENERIC_SENDER_DOMAINS.some(
-    (domain) => domainPart === domain || domainPart.endsWith(`.${domain}`)
+    (domain) => domainPart === domain || domainPart.endsWith(`.${domain}`),
   );
   if (!domainPart || isGenericDomain) {
     return null;

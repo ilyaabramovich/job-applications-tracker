@@ -1,7 +1,7 @@
-type ColumnIndexMap<
-  T extends readonly string[],
-  Acc extends readonly unknown[] = []
-> = T extends readonly [infer Head extends string, ...infer Tail extends readonly string[]]
+type ColumnIndexMap<T extends readonly string[], Acc extends readonly unknown[] = []> = T extends readonly [
+  infer Head extends string,
+  ...infer Tail extends readonly string[],
+]
   ? { readonly [K in Head]: Acc['length'] } & ColumnIndexMap<Tail, [...Acc, unknown]>
   : { readonly COUNT: Acc['length'] };
 
@@ -10,7 +10,7 @@ type ColumnIndexMap<
  * Must stay in this file: the top-level calls below run at load time, before other files load.
  */
 function defineColumns<const T extends readonly string[]>(
-  names: T & ('COUNT' extends T[number] ? "Column name 'COUNT' is reserved." : unknown)
+  names: T & ('COUNT' extends T[number] ? "Column name 'COUNT' is reserved." : unknown),
 ): ColumnIndexMap<T> {
   const columns: Record<string, number> = { COUNT: names.length };
   names.forEach((name, index) => {
@@ -29,14 +29,14 @@ type RowOf<Names extends readonly string[], Shape extends Record<Names[number], 
 
 /** Ordered column names for the Email Log sheet. */
 const EMAIL_LOG_COLUMN_NAMES = [
-  'DATE',       // Col A
-  'COMPANY',    // Col B
-  'ROLE',       // Col C
-  'SUBJECT',    // Col D
-  'STATUS',     // Col E
-  'SENDER',     // Col F
-  'LINK',       // Col G
-  'THREAD_ID',  // Col H
+  'DATE', // Col A
+  'COMPANY', // Col B
+  'ROLE', // Col C
+  'SUBJECT', // Col D
+  'STATUS', // Col E
+  'SENDER', // Col F
+  'LINK', // Col G
+  'THREAD_ID', // Col H
 ] as const;
 
 /**
@@ -46,16 +46,16 @@ const EMAIL_LOG_COLUMNS = defineColumns(EMAIL_LOG_COLUMN_NAMES);
 
 /** Ordered column names for the Applications sheet. */
 const APPLICATIONS_COLUMN_NAMES = [
-  'FIRST_DATE',     // Col A
-  'LATEST_DATE',    // Col B
-  'COMPANY',        // Col C
-  'ROLE',           // Col D
-  'HIGHEST_STAGE',  // Col E
-  'STATUS',         // Col F
-  'MESSAGE_COUNT',  // Col G
+  'FIRST_DATE', // Col A
+  'LATEST_DATE', // Col B
+  'COMPANY', // Col C
+  'ROLE', // Col D
+  'HIGHEST_STAGE', // Col E
+  'STATUS', // Col F
+  'MESSAGE_COUNT', // Col G
   'LATEST_SUBJECT', // Col H
-  'LINK',           // Col I
-  'THREAD_ID',      // Col J
+  'LINK', // Col I
+  'THREAD_ID', // Col J
 ] as const;
 
 /**
@@ -65,19 +65,18 @@ const APPLICATIONS_COLUMNS = defineColumns(APPLICATIONS_COLUMN_NAMES);
 
 /** Ordered column names for the Status History sheet. */
 const STATUS_HISTORY_COLUMN_NAMES = [
-  'COMPANY',     // Col A
-  'ROLE',        // Col B
+  'COMPANY', // Col A
+  'ROLE', // Col B
   'FROM_STATUS', // Col C
-  'TO_STATUS',   // Col D
-  'DATE',        // Col E
-  'SOURCE',      // Col F
+  'TO_STATUS', // Col D
+  'DATE', // Col E
+  'SOURCE', // Col F
 ] as const;
 
 /**
  * 0-based array column indices (plus `COUNT`) for the Status History sheet.
  */
 const STATUS_HISTORY_COLUMNS = defineColumns(STATUS_HISTORY_COLUMN_NAMES);
-
 
 type SheetDate = GoogleAppsScript.Base.Date | Date;
 type StatusHistorySource = 'Email Sync' | 'Manual Edit';
@@ -140,7 +139,7 @@ function toCellNumber(value: unknown): number {
 function parseCells<Names extends readonly string[], Shape extends Record<Names[number], unknown>>(
   names: Names,
   cells: unknown[],
-  convert: { [K in Names[number]]: (value: unknown) => Shape[K] }
+  convert: { [K in Names[number]]: (value: unknown) => Shape[K] },
 ): RowOf<Names, Shape> {
   // Cast is safe: element i comes from convert[names[i]], which is exactly what RowOf describes.
   return names.map((name: Names[number], i) => convert[name](cells[i])) as RowOf<Names, Shape>;
@@ -175,15 +174,19 @@ function parseApplicationRow(cells: unknown[]): ApplicationRow {
 }
 
 function parseStatusHistoryRow(cells: unknown[]): StatusHistoryRow {
-  return parseCells<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>(STATUS_HISTORY_COLUMN_NAMES, cells, {
-    COMPANY: toCellString,
-    ROLE: toCellString,
-    FROM_STATUS: toCellString,
-    TO_STATUS: toCellString,
-    DATE: toCellDate,
-    // Only this script writes the Source column.
-    SOURCE: (value) => toCellString(value) as StatusHistorySource,
-  });
+  return parseCells<typeof STATUS_HISTORY_COLUMN_NAMES, StatusHistoryShape>(
+    STATUS_HISTORY_COLUMN_NAMES,
+    cells,
+    {
+      COMPANY: toCellString,
+      ROLE: toCellString,
+      FROM_STATUS: toCellString,
+      TO_STATUS: toCellString,
+      DATE: toCellDate,
+      // Only this script writes the Source column.
+      SOURCE: (value) => toCellString(value) as StatusHistorySource,
+    },
+  );
 }
 
 const EMAIL_LOG_TABLE: TableSpec<EmailLogRow> = {
@@ -210,7 +213,7 @@ const STATUS_HISTORY_TABLE: TableSpec<StatusHistoryRow> = {
  */
 function toRow<Names extends readonly string[], Shape extends Record<Names[number], unknown>>(
   names: Names,
-  values: Shape
+  values: Shape,
 ): RowOf<Names, Shape> {
   // Cast is safe: element i is values[names[i]], which is exactly what RowOf describes.
   return names.map((name: Names[number]) => values[name]) as RowOf<Names, Shape>;
@@ -233,7 +236,12 @@ function toStatusHistoryRow(values: StatusHistoryShape): StatusHistoryRow {
  */
 function toTimestampMs(value: unknown): number {
   if (value instanceof Date) return value.getTime();
-  if (typeof value === 'object' && value !== null && 'getTime' in value && typeof value.getTime === 'function') {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'getTime' in value &&
+    typeof value.getTime === 'function'
+  ) {
     return Number(value.getTime());
   }
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;

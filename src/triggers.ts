@@ -42,7 +42,7 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     const { highestStage, transition } = transitionStatus(
       { status: parseApplicationStatus(oldValue), highestStage: currentHighest },
       toStatus,
-      'Manual Edit'
+      'Manual Edit',
     );
     if (!transition) return;
 

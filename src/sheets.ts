@@ -34,7 +34,9 @@ function openTable<TRow extends unknown[]>(spec: TableSpec<TRow>): Table<TRow> {
 
   const append = (rows: TRow[]): void => {
     if (rows.length === 0) return;
-    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, columnCount).setValues(rows.map(escapeFormulaCells));
+    sheet
+      .getRange(sheet.getLastRow() + 1, 1, rows.length, columnCount)
+      .setValues(rows.map(escapeFormulaCells));
   };
 
   return {
@@ -110,5 +112,7 @@ const FORMULA_PREFIX = /^[=+\-@\t\r]/;
  * Prefixes `'` to string cells Sheets would parse as formulas.
  */
 function escapeFormulaCells<TRow extends unknown[]>(row: TRow): TRow {
-  return row.map((cell) => (typeof cell === 'string' && FORMULA_PREFIX.test(cell) ? `'${cell}` : cell)) as TRow;
+  return row.map((cell) =>
+    typeof cell === 'string' && FORMULA_PREFIX.test(cell) ? `'${cell}` : cell,
+  ) as TRow;
 }

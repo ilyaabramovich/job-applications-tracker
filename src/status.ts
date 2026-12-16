@@ -29,10 +29,7 @@ function isApplicationStatus(value: unknown): value is ApplicationStatus {
  * Compares two statuses against STATUS_RANK and returns the higher-ranked status.
  * Defaults to current on ties or if candidate is unrecognized.
  */
-function pickHigherStage(
-  current: ApplicationStatus,
-  candidate: ApplicationStatus
-): ApplicationStatus {
+function pickHigherStage(current: ApplicationStatus, candidate: ApplicationStatus): ApplicationStatus {
   return STATUS_RANK[candidate] > STATUS_RANK[current] ? candidate : current;
 }
 
@@ -55,7 +52,7 @@ type StatusTransitionResult = ApplicationStatusFields & {
 function transitionStatus(
   current: ApplicationStatusFields,
   toStatus: ApplicationStatus,
-  source: StatusHistorySource
+  source: StatusHistorySource,
 ): StatusTransitionResult {
   const allowed = source === 'Manual Edit' || canReplaceStatus(current.status, toStatus);
   const status = allowed ? toStatus : current.status;

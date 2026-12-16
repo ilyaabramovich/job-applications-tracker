@@ -8,7 +8,9 @@ function main(): void {
  * Run by hand from the Apps Script editor.
  */
 function fullResync(): void {
-  for (const sheetName of [EMAIL_LOG_TABLE, APPLICATIONS_TABLE, STATUS_HISTORY_TABLE].map((t) => t.sheetName)) {
+  for (const sheetName of [EMAIL_LOG_TABLE, APPLICATIONS_TABLE, STATUS_HISTORY_TABLE].map(
+    (t) => t.sheetName,
+  )) {
     const sheet = getSheet(sheetName);
     const lastRow = sheet.getLastRow();
     if (lastRow >= FIRST_DATA_ROW) {

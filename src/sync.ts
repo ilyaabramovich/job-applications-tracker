@@ -65,7 +65,7 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
 function keepStatusEditsMadeDuringSync(
   updated: Map<number, ApplicationRow>,
   before: ApplicationRow[],
-  now: ApplicationRow[]
+  now: ApplicationRow[],
 ): void {
   const STATUS = APPLICATIONS_COLUMNS.STATUS;
   for (const [rowIndex, row] of updated) {
@@ -96,14 +96,14 @@ function syncApplications(): void {
     const applications = applicationsTable.read();
     const { changes, nextSyncMs, stats } = runSync(
       { emailLog: emailLogTable.read(), applications },
-      lastSyncMs
+      lastSyncMs,
     );
 
     Logger.log(
       `syncApplications: processed ${stats.processed}, skipped ${stats.skipped} unchanged; ` +
         `email log +${changes.emailLog.appended.length}/~${changes.emailLog.updated.size}, ` +
         `applications +${changes.applications.appended.length}/~${changes.applications.updated.size}, ` +
-        `status history +${changes.statusHistory.length}`
+        `status history +${changes.statusHistory.length}`,
     );
 
     keepStatusEditsMadeDuringSync(changes.applications.updated, applications, applicationsTable.read());

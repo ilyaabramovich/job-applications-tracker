@@ -100,7 +100,7 @@ class MergeLedger {
   private findApplication(
     company: string,
     role: string,
-    threadId: string
+    threadId: string,
   ): TrackedRow<ApplicationRow> | undefined {
     const key = buildApplicationKey(company, role);
     return (key ? this.applicationByKey.get(key) : undefined) ?? this.applicationByThreadId.get(threadId);
@@ -134,7 +134,7 @@ class MergeLedger {
     const { status, highestStage, transition } = transitionStatus(
       { status: 'Applied', highestStage: 'Applied' },
       snapshot.status,
-      'Email Sync'
+      'Email Sync',
     );
 
     const applicationRow = toApplicationRow({
@@ -156,17 +156,15 @@ class MergeLedger {
     if (key) this.applicationByKey.set(key, newApplication);
     this.applicationByThreadId.set(snapshot.threadId, newApplication);
 
-    if (transition) this.recordStatusTransition(snapshot.company, snapshot.role, transition, snapshot.latestDate);
+    if (transition)
+      this.recordStatusTransition(snapshot.company, snapshot.role, transition, snapshot.latestDate);
   }
 
   /**
    * Updates a Thread already in the Email Log. Its log row's company/role (possibly hand-edited)
    * win over the snapshot's.
    */
-  private mergeKnownThread(
-    emailLogEntry: TrackedRow<EmailLogRow>,
-    snapshot: ThreadUpdate
-  ): void {
+  private mergeKnownThread(emailLogEntry: TrackedRow<EmailLogRow>, snapshot: ThreadUpdate): void {
     const emailLogRow = emailLogEntry.row;
     const fromStatus = parseApplicationStatus(emailLogRow[EMAIL_LOG_COLUMNS.STATUS]);
     let emailLogChanged = false;
@@ -176,7 +174,8 @@ class MergeLedger {
       emailLogRow[EMAIL_LOG_COLUMNS.SUBJECT] = snapshot.latestSubject;
       emailLogChanged = true;
     }
-    const threadStatusChanged = snapshot.status !== fromStatus && canReplaceStatus(fromStatus, snapshot.status);
+    const threadStatusChanged =
+      snapshot.status !== fromStatus && canReplaceStatus(fromStatus, snapshot.status);
     if (threadStatusChanged) {
       emailLogRow[EMAIL_LOG_COLUMNS.STATUS] = snapshot.status;
       emailLogChanged = true;
@@ -199,10 +198,7 @@ class MergeLedger {
   /**
    * Folds a Thread update into an Application row and records any Status transition.
    */
-  private applyApplicationUpdate(
-    application: TrackedRow<ApplicationRow>,
-    update: ApplicationUpdate
-  ): void {
+  private applyApplicationUpdate(application: TrackedRow<ApplicationRow>, update: ApplicationUpdate): void {
     const row = application.row;
     const { status, firstDate, latestDate, latestSubject, link, threadId, newMessageCount } = update;
 
@@ -233,7 +229,7 @@ class MergeLedger {
         highestStage: parseApplicationStatus(row[APPLICATIONS_COLUMNS.HIGHEST_STAGE]),
       },
       status,
-      'Email Sync'
+      'Email Sync',
     );
     row[APPLICATIONS_COLUMNS.STATUS] = next.status;
     row[APPLICATIONS_COLUMNS.HIGHEST_STAGE] = next.highestStage;
@@ -243,7 +239,7 @@ class MergeLedger {
         update.company || row[APPLICATIONS_COLUMNS.COMPANY],
         update.role || row[APPLICATIONS_COLUMNS.ROLE],
         next.transition,
-        latestDate
+        latestDate,
       );
     }
   }
@@ -252,7 +248,7 @@ class MergeLedger {
     company: string,
     role: string,
     transition: NonNullable<StatusTransitionResult['transition']>,
-    date: SheetDate
+    date: SheetDate,
   ): void {
     this.statusHistory.push(
       toStatusHistoryRow({
@@ -262,7 +258,7 @@ class MergeLedger {
         TO_STATUS: transition.toStatus,
         DATE: date,
         SOURCE: 'Email Sync',
-      })
+      }),
     );
   }
 }
@@ -278,7 +274,7 @@ function markChanged<TRow>(table: TableChanges<TRow>, entry: TrackedRow<TRow>): 
  */
 function buildApplicationKey(company: string, role: string): string {
   return [company, role]
-    .map(val => normalizeWhitespace(val))
+    .map((val) => normalizeWhitespace(val))
     .filter(Boolean)
     .join(' | ')
     .toLowerCase();
