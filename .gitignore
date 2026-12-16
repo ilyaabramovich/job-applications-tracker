@@ -1,3 +1,4 @@
 dist/
 node_modules/
-.DS_Store.clasp.json
+.DS_Store
+.clasp.json
