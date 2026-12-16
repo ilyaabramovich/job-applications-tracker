@@ -1,41 +1,24 @@
-type TrackedRowEntry<TRow extends unknown[]> = {
-  /** Zero-based index within the dataMatrix (excluding the header row), or `null` for pending appends. */
-  rowIndex: number | null;
-  /** Mutable row values backed by the sheet matrix or pending append queue. */
-  row: TRow;
-};
-
 /** Inclusive [start, end] zero-based row indices. */
 type IndexRange = [number, number];
 
 /**
- * Batches contiguous dirty rows from a data matrix and writes them to a Google Sheet
- * in minimal `setValues` API calls, then clears `dirtyRowIndices`.
+ * Writes updated rows (keyed by zero-based data row index) to a sheet,
+ * batching contiguous indices into one `setValues` call each.
  */
-function flushDirtyRows<TRow extends unknown[]>(
+function writeUpdatedRows<TRow extends unknown[]>(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
-  dataMatrix: TRow[],
-  dirtyRowIndices: Set<number>,
+  updated: ReadonlyMap<number, TRow>,
   numCols: TRow['length'],
   headerOffset: number = 2
 ): void {
-  if (dataMatrix.length === 0 || dirtyRowIndices.size === 0 || numCols <= 0) {
-    return;
-  }
-
-  const validIndices: number[] = [];
-  for (const rowIndex of dirtyRowIndices) {
-    if (rowIndex >= 0 && rowIndex < dataMatrix.length) {
-      validIndices.push(rowIndex);
+  for (const [start, end] of groupContiguousRanges([...updated.keys()])) {
+    const rows: TRow[] = [];
+    for (let i = start; i <= end; i++) {
+      const row = updated.get(i);
+      if (row) rows.push(row);
     }
+    sheet.getRange(start + headerOffset, 1, rows.length, numCols).setValues(rows);
   }
-
-  for (const [start, end] of groupContiguousRanges(validIndices)) {
-    const slice = dataMatrix.slice(start, end + 1);
-    sheet.getRange(start + headerOffset, 1, slice.length, numCols).setValues(slice);
-  }
-
-  dirtyRowIndices.clear();
 }
 
 /**
