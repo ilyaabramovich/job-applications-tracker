@@ -3,28 +3,21 @@ const THREADS_PAGE_SIZE = 500;
 const SEARCH_OVERLAP_SECONDS = 300;
 
 /**
- * Builds the Gmail search query, using an overlap window derived from `lastSyncMs`.
+ * Lists labelled Threads with a message since `sinceMs` (all of them when `sinceMs` is 0), newest first.
+ * Looks back an extra overlap window for Gmail's indexing delay, so it may return Threads with no new message.
  */
-function buildSearchQuery(lastSyncMs: number): string {
-  if (lastSyncMs <= 0) return `label:${LABEL_NAME}`;
-  const afterSeconds = Math.max(0, Math.floor(lastSyncMs / 1000) - SEARCH_OVERLAP_SECONDS);
-  return `label:${LABEL_NAME} after:${afterSeconds}`;
-}
+function listThreadsSince(sinceMs: number): GoogleAppsScript.Gmail.GmailThread[] {
+  const afterSeconds = Math.max(0, Math.floor(sinceMs / 1000) - SEARCH_OVERLAP_SECONDS);
+  const searchQuery = sinceMs > 0 ? `label:${LABEL_NAME} after:${afterSeconds}` : `label:${LABEL_NAME}`;
 
-/**
- * Fetches all matching Gmail threads in batches of `THREADS_PAGE_SIZE`.
- */
-function fetchThreads(searchQuery: string): GoogleAppsScript.Gmail.GmailThread[] {
   const threads: GoogleAppsScript.Gmail.GmailThread[] = [];
-  let start = 0;
-
-  while (true) {
+  for (let start = 0; ; start += THREADS_PAGE_SIZE) {
     const batch = GmailApp.search(searchQuery, start, THREADS_PAGE_SIZE);
     threads.push(...batch);
     if (batch.length < THREADS_PAGE_SIZE) break;
-    start += batch.length;
   }
 
+  Logger.log(`listThreadsSince: query "${searchQuery}" returned ${threads.length} thread(s)`);
   return threads;
 }
 

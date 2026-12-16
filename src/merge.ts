@@ -14,6 +14,9 @@ type ThreadSnapshot = {
   messageDates: SheetDate[];
 };
 
+/** A Thread snapshot plus how many of its messages its Application hasn't counted yet. */
+type ThreadUpdate = ThreadSnapshot & { newMessageCount: number };
+
 type TableChanges<TRow> = {
   /** Changed existing rows, keyed by zero-based data row index (header excluded). */
   updated: Map<number, TRow>;
@@ -42,21 +45,21 @@ type MergeLedger = MergeResult & {
 };
 
 type ApplicationUpdate = Omit<ThreadSnapshot, 'status'> & {
-  messageDelta: number;
+  newMessageCount: number;
   /** The Thread's new Status, or `null` if its Status didn't change (so a manual edit stands). */
   status: ApplicationStatus | null;
 };
 
 /**
- * Application merge: folds Thread snapshots (oldest first) into the existing Email Log and
+ * Application merge: folds Thread updates (oldest first) into the existing Email Log and
  * Applications rows. Pure: inputs are not mutated; returns the row changes to write.
  */
-function mergeThreads(existing: ExistingRows, snapshots: ThreadSnapshot[], lastSyncMs: number): MergeResult {
+function mergeThreads(existing: ExistingRows, threads: ThreadUpdate[]): MergeResult {
   const ledger = createLedger(existing);
-  for (const snapshot of snapshots) {
+  for (const snapshot of threads) {
     const emailLogEntry = ledger.emailLogByThreadId.get(snapshot.threadId);
     if (emailLogEntry) {
-      mergeKnownThread(ledger, emailLogEntry, snapshot, lastSyncMs);
+      mergeKnownThread(ledger, emailLogEntry, snapshot);
     } else {
       mergeNewThread(ledger, snapshot);
     }
@@ -107,7 +110,7 @@ function markChanged<TRow>(table: TableChanges<TRow>, entry: TrackedRow<TRow>): 
   if (entry.rowIndex !== null) table.updated.set(entry.rowIndex, entry.row);
 }
 
-function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
+function mergeNewThread(ledger: MergeLedger, snapshot: ThreadUpdate): void {
   const emailLogRow = toEmailLogRow({
     DATE: snapshot.latestDate,
     COMPANY: snapshot.company,
@@ -128,7 +131,6 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
     applyApplicationUpdate(ledger, application, {
       ...snapshot,
       status: threadStatus,
-      messageDelta: snapshot.messageDates.length,
     });
     return;
   }
@@ -146,7 +148,7 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
     ROLE: snapshot.role,
     HIGHEST_STAGE: highestStage,
     STATUS: status,
-    MESSAGE_COUNT: snapshot.messageDates.length,
+    MESSAGE_COUNT: snapshot.newMessageCount,
     LATEST_SUBJECT: snapshot.latestSubject,
     LINK: snapshot.link,
     THREAD_ID: snapshot.threadId,
@@ -168,8 +170,7 @@ function mergeNewThread(ledger: MergeLedger, snapshot: ThreadSnapshot): void {
 function mergeKnownThread(
   ledger: MergeLedger,
   emailLogEntry: TrackedRow<EmailLogRow>,
-  snapshot: ThreadSnapshot,
-  lastSyncMs: number
+  snapshot: ThreadUpdate
 ): void {
   const emailLogRow = emailLogEntry.row;
   const fromStatus = parseApplicationStatus(emailLogRow[EMAIL_LOG_COLUMNS.STATUS]);
@@ -192,15 +193,11 @@ function mergeKnownThread(
   const application = findApplication(ledger, company, role, snapshot.threadId);
   if (!application) return;
 
-  const messageDelta =
-    lastSyncMs > 0 ? snapshot.messageDates.filter((date) => date.getTime() > lastSyncMs).length : 0;
-
   applyApplicationUpdate(ledger, application, {
     ...snapshot,
     company,
     role,
     status: threadStatusChanged ? snapshot.status : null,
-    messageDelta,
   });
 }
 
@@ -213,7 +210,7 @@ function applyApplicationUpdate(
   update: ApplicationUpdate
 ): void {
   const row = application.row;
-  const { status, firstDate, latestDate, latestSubject, link, threadId, messageDelta } = update;
+  const { status, firstDate, latestDate, latestSubject, link, threadId, newMessageCount } = update;
 
   const existingFirstMs = toTimestampMs(row[APPLICATIONS_COLUMNS.FIRST_DATE]);
   if (!existingFirstMs || firstDate.getTime() < existingFirstMs) {
@@ -227,8 +224,8 @@ function applyApplicationUpdate(
     row[APPLICATIONS_COLUMNS.THREAD_ID] = threadId;
   }
 
-  if (messageDelta > 0) {
-    row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] = row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] + messageDelta;
+  if (newMessageCount > 0) {
+    row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] = row[APPLICATIONS_COLUMNS.MESSAGE_COUNT] + newMessageCount;
   }
 
   markChanged(ledger.applications, application);

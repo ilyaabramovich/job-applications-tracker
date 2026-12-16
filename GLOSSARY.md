@@ -20,6 +20,16 @@ _Avoid_: ID, match key
 Folding a Thread's latest state into its Application, creating the Application if none matches.
 _Avoid_: Upsert, sync
 
+### Sync
+
+**Sync run**:
+One pass that reads the Threads changed since the Last sync time and folds each into the Email Log and its Application.
+_Avoid_: Import, refresh, sync (alone)
+
+**Last sync time**:
+The time of the newest message the previous Sync run saw; the next Sync run reads only Threads with messages after it.
+_Avoid_: Watermark, cursor, last run
+
 ### Status
 
 **Status**:
