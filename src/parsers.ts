@@ -88,11 +88,11 @@ const REGEX = {
       /^((?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect))$/i,
     bodyApplication:
       /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b|\bapplying\s+(?:for|to)\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
-    bodyOurRoleTitle: /\bour\s+(?:role|position)\s+(?:of\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
+    bodyOurRoleTitle: /\bour\s+(?:role|position)\s+(?:of\s+)?((?:\([^)]*\)|[^,.!()])+?)\s+at\s+[A-Z]/,
     bodyThanksForApplying:
-      /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
+      /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!()])+?)\s+at\s+[A-Z]/,
     bodyReceivedApplication:
-      /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i,
+      /\breceived\s+your\s+application\s+for\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!()])+?)(?=\s*(?:,|\.|!|$|\band\s+we\b))/i,
   },
   company: {
     subjectPatterns: [
