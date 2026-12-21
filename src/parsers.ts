@@ -87,7 +87,8 @@ const REGEX = {
     subjectStandaloneTitle:
       /^((?:Senior\s+|Staff\s+|Lead\s+|Principal\s+|Junior\s+)?(?:Full[- ]?Stack|Backend|Back[- ]?End|Frontend|Front[- ]?End|Software|AI|ML)?\s*(?:Engineer|Developer|Architect))$/i,
     bodyApplication:
-      /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
+      /\b(?:interest\s+in|submitting\s+your\s+resume\s+for|submitted\s+your\s+resume\s+for|application\s+(?:for|to)|applying\s+(?:for|to))\s+(?:the\s+|our\s+)?((?:(?!\band\s+for\b|\binterest\s+in\b|\bapplying\s+(?:for|to)\b)[A-Za-z0-9/\-&()|,\s]){2,80}?)\s+(?:position|role|job)\b/i,
+    bodyOurRoleTitle: /\bour\s+(?:role|position)\s+(?:of\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
     bodyThanksForApplying:
       /\b[Tt]hank(?:s|\s+[Yy]ou)\s+for\s+applying\s+(?:for|to)\s+(?:the\s+|our\s+)?((?:\([^)]*\)|[^,.!])+?)\s+at\s+[A-Z]/,
     bodyReceivedApplication:
@@ -137,6 +138,7 @@ const REJECTION_PHRASES: readonly string[] = [
   'not to move forward',
   'decided not to move forward',
   'other candidates',
+  'another candidate',
   'rejected after resume review',
   'did not find a match',
   'found our match',
@@ -208,6 +210,11 @@ const ROLE_EXTRACTION_RULES: readonly RoleExtractionRule[] = [
   {
     pattern: REGEX.role.bodyApplication,
     source: 'body',
+  },
+  {
+    pattern: REGEX.role.bodyOurRoleTitle,
+    source: 'body',
+    maxLength: 85,
   },
   {
     pattern: REGEX.role.bodyThanksForApplying,
