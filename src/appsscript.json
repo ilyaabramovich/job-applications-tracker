@@ -1,5 +1,5 @@
 {
-  "timeZone": "Asia/Jerusalem",
+  "timeZone": "Etc/UTC",
   "dependencies": {},
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8"

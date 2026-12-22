@@ -32,7 +32,21 @@ function load(props = {}, messagesPerThread = (message) => [message]) {
       search: (query) => (queries.push(query), [thread]),
       getMessagesForThreads: (threads) => threads.map(() => messagesPerThread(message)),
     },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => 'Asia/Tokyo' }),
+    },
+    // Only the "yyyy-MM-dd'T'HH:mm:ss" pattern the script uses.
+    Utilities: {
+      formatDate: (date, timeZone) => {
+        assert.equal(timeZone, 'Etc/UTC');
+        return date.toISOString().slice(0, 19);
+      },
+      parseDate: (text, timeZone) => {
+        const asUtc = Date.parse(`${text}Z`);
+        const zoned = new Date(asUtc).toLocaleString('sv-SE', { timeZone }).replace(' ', 'T');
+        return new Date(asUtc - (Date.parse(`${zoned}Z`) - asUtc));
+      },
+    },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: {
       getScriptProperties: () => ({
@@ -61,6 +75,25 @@ for (const bad of ['2026-12-01T00:00:00Z', 'Infinity', '-5']) {
   });
 }
 
+test('LABEL_NAME picks the label; blank falls back to Job-Applications; spaces become dashes', () => {
+  for (const [value, query] of [
+    [undefined, 'label:Job-Applications'],
+    ['  ', 'label:Job-Applications'],
+    [' My Job Search ', 'label:My-Job-Search'],
+  ]) {
+    const { context, queries } = load(value === undefined ? {} : { LABEL_NAME: value });
+    context.main();
+    assert.equal(queries[0], query);
+  }
+});
+
+test('header text comes from column names', () => {
+  const { toHeaderText } = load().context;
+  assert.equal(toHeaderText('THREAD_ID'), 'Thread ID');
+  assert.equal(toHeaderText('FIRST_DATE'), 'First Date');
+  assert.equal(toHeaderText('STATUS'), 'Status');
+});
+
 test('missing Last sync time reads everything without a warning', () => {
   const { context, queries, logs } = load();
   context.main();
@@ -68,10 +101,10 @@ test('missing Last sync time reads everything without a warning', () => {
   assert.equal(warnings(logs).length, 0);
 });
 
-test('date cells: serial numbers become local dates, other values are unchanged', () => {
+test("date cells: serial numbers are read in the spreadsheet's time zone, other values are unchanged", () => {
   const { toCellDate } = load().context;
-  // 45000 is 2023-03-15 in Sheets; .5 is noon.
-  assert.equal(toCellDate(45000.5).getTime(), new Date(2023, 2, 15, 12).getTime());
+  // 45000 is 2023-03-15 in Sheets; .5 is noon, in Tokyo (UTC+9).
+  assert.equal(toCellDate(45000.5).toISOString(), '2023-03-15T03:00:00.000Z');
   const date = new Date();
   assert.equal(toCellDate(date), date);
   assert.equal(toCellDate(''), '');
