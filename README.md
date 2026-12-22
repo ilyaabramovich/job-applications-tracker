@@ -70,6 +70,7 @@ Run `main` once by hand first to grant Gmail and Sheets permissions.
 
 ```sh
 pnpm build   # type-check and compile to dist/
+pnpm test    # build and run the tests
 pnpm push    # build and upload
 pnpm open    # open the Apps Script editor
 ```

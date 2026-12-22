@@ -125,6 +125,15 @@ function syncApplications(): void {
   withScriptLock('syncApplications', syncApplicationsLocked);
 }
 
+/** Reads the stored Last sync time. Missing or malformed gives 0, which re-reads every Thread. */
+function parseLastSyncMs(stored: string | null): number {
+  if (!stored) return 0;
+  const ms = Number(stored);
+  if (Number.isFinite(ms) && ms >= 0) return ms;
+  Logger.log(`WARN: ${LAST_SYNC_PROPERTY} "${stored}" is not a time in ms, re-reading every thread`);
+  return 0;
+}
+
 /**
  * The Sync run's reads and writes, and storing the Last sync time. Caller must hold the script lock.
  */
@@ -134,7 +143,7 @@ function syncApplicationsLocked(): void {
   const statusHistoryTable = openTable(STATUS_HISTORY_TABLE);
 
   const props = PropertiesService.getScriptProperties();
-  const lastSyncMs = Number(props.getProperty(LAST_SYNC_PROPERTY) || 0);
+  const lastSyncMs = parseLastSyncMs(props.getProperty(LAST_SYNC_PROPERTY));
 
   const applications = applicationsTable.read();
   const { changes, nextSyncMs, stats } = runSync(
