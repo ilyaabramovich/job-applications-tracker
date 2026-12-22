@@ -15,10 +15,12 @@ type ApplicationStatus = keyof typeof STATUS_RANK;
 
 /**
  * Validates an unknown cell value against STATUS_RANK, returning it as an
- * ApplicationStatus or falling back to 'Applied' if unrecognized.
+ * ApplicationStatus or falling back to 'Applied' if unrecognized (logged unless blank).
  */
 function parseApplicationStatus(value: unknown): ApplicationStatus {
-  return isApplicationStatus(value) ? value : 'Applied';
+  if (isApplicationStatus(value)) return value;
+  if (value) Logger.log(`WARN: "${String(value)}" is not a Status, treating it as Applied`);
+  return 'Applied';
 }
 
 function isApplicationStatus(value: unknown): value is ApplicationStatus {

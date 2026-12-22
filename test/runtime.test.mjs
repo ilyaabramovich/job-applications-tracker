@@ -84,3 +84,13 @@ test('count cells: numbers and numeric text are kept, anything else is 0 with a 
   assert.equal(context.toCellNumber(new Date()), 0);
   assert.equal(warnings(logs).length, 2);
 });
+
+test('unknown Status falls back to Applied with a warning; blank falls back silently', () => {
+  const { context, logs } = load();
+  assert.equal(context.parseApplicationStatus('Offer'), 'Offer');
+  assert.equal(context.parseApplicationStatus(''), 'Applied');
+  assert.equal(context.parseApplicationStatus(undefined), 'Applied');
+  assert.equal(warnings(logs).length, 0);
+  assert.equal(context.parseApplicationStatus('Ghosted'), 'Applied');
+  assert.match(warnings(logs)[0], /Ghosted/);
+});
