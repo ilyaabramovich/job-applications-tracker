@@ -138,7 +138,7 @@ function toCellNumber(value: unknown): number {
   // Only numbers and numeric text: Number() would also turn a Date into epoch ms.
   const n = typeof value === 'string' ? Number(value) : value;
   if (typeof n === 'number' && Number.isFinite(n)) return n;
-  Logger.log(`WARN: expected a number in a cell, got "${String(value)}", using 0`);
+  console.warn(`expected a number in a cell, got "${String(value)}", using 0`);
   return 0;
 }
 
@@ -244,15 +244,8 @@ function toStatusHistoryRow(values: StatusHistoryShape): StatusHistoryRow {
  * Converts a sheet cell value (Date, timestamp, or date string) to epoch milliseconds.
  */
 function toTimestampMs(value: unknown): number {
+  // Apps Script V8 dates (GoogleAppsScript.Base.Date) are plain JS Dates at runtime.
   if (value instanceof Date) return value.getTime();
-  if (
-    typeof value === 'object' &&
-    value !== null &&
-    'getTime' in value &&
-    typeof value.getTime === 'function'
-  ) {
-    return Number(value.getTime());
-  }
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value === 'string' && value.trim()) {
     const parsed = Date.parse(value);

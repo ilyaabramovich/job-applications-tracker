@@ -17,7 +17,7 @@ function listThreadsSince(sinceMs: number): GoogleAppsScript.Gmail.GmailThread[]
     if (batch.length < THREADS_PAGE_SIZE) break;
   }
 
-  Logger.log(`listThreadsSince: query "${searchQuery}" returned ${threads.length} thread(s)`);
+  console.log(`listThreadsSince: query "${searchQuery}" returned ${threads.length} thread(s)`);
   return threads;
 }
 

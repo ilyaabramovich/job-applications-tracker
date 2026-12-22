@@ -35,9 +35,7 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
     // Out of time: keep what's read. Threads go oldest first, so nextSyncMs is a safe checkpoint
     // and the next Sync run picks up the rest.
     if (Date.now() > deadlineMs) {
-      Logger.log(
-        `WARN: runSync: time budget used, ${threads.length - start} thread(s) left for the next run`,
-      );
+      console.warn(`runSync: time budget used, ${threads.length - start} thread(s) left for the next run`);
       break;
     }
 
@@ -56,7 +54,7 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
     changed.forEach((thread, i) => {
       const snapshot = toThreadSnapshot(thread, messagesByThread[i] ?? []);
       if (!snapshot) {
-        Logger.log(`WARN: runSync: thread ${thread.getId()} has no messages, skipping`);
+        console.warn(`runSync: thread ${thread.getId()} has no messages, skipping`);
         return;
       }
 
@@ -81,7 +79,7 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
 
 /**
  * A Status edited by hand while the Sync run was working wins over the run's stale copy of the row.
- * onEdit (waiting on the lock) records that edit's Status transition once the run ends.
+ * onStatusEdit (waiting on the lock) records that edit's Status transition once the run ends.
  * ponytail: matches rows by index, so deleting rows mid-sync still misplaces writes.
  */
 function keepStatusEditsMadeDuringSync(
@@ -102,7 +100,7 @@ function keepStatusEditsMadeDuringSync(
 function withScriptLock(caller: string, fn: () => void): boolean {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10_000)) {
-    Logger.log(`WARN: ${caller}: another sync holds the lock, skipping run`);
+    console.warn(`${caller}: another sync holds the lock, skipping run`);
     return false;
   }
 
@@ -110,7 +108,7 @@ function withScriptLock(caller: string, fn: () => void): boolean {
     fn();
     return true;
   } catch (err) {
-    Logger.log('ERROR: %s failed: %s', caller, err instanceof Error ? err.stack : err);
+    console.error(`${caller} failed:`, err instanceof Error ? err.stack : err);
     throw err;
   } finally {
     lock.releaseLock();
@@ -130,7 +128,7 @@ function parseLastSyncMs(stored: string | null): number {
   if (!stored) return 0;
   const ms = Number(stored);
   if (Number.isFinite(ms) && ms >= 0) return ms;
-  Logger.log(`WARN: ${LAST_SYNC_PROPERTY} "${stored}" is not a time in ms, re-reading every thread`);
+  console.warn(`${LAST_SYNC_PROPERTY} "${stored}" is not a time in ms, re-reading every thread`);
   return 0;
 }
 
@@ -151,7 +149,7 @@ function syncApplicationsLocked(): void {
     lastSyncMs,
   );
 
-  Logger.log(
+  console.log(
     `syncApplications: processed ${stats.processed}, skipped ${stats.skipped} unchanged; ` +
       `email log +${changes.emailLog.appended.length}/~${changes.emailLog.updated.size}, ` +
       `applications +${changes.applications.appended.length}/~${changes.applications.updated.size}, ` +
@@ -167,6 +165,6 @@ function syncApplicationsLocked(): void {
 
   if (nextSyncMs > lastSyncMs) {
     props.setProperty(LAST_SYNC_PROPERTY, String(nextSyncMs));
-    Logger.log(`syncApplications: ${LAST_SYNC_PROPERTY} -> ${new Date(nextSyncMs).toISOString()}`);
+    console.log(`syncApplications: ${LAST_SYNC_PROPERTY} -> ${new Date(nextSyncMs).toISOString()}`);
   }
 }
