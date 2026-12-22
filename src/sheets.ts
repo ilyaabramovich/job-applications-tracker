@@ -7,6 +7,7 @@ type IndexRange = [number, number];
 /** Where a table lives and how to read its rows. Defined per sheet in schema.ts. */
 type TableSpec<TRow extends unknown[]> = {
   sheetName: string;
+  columnNames: readonly string[];
   columnCount: TRow['length'];
   parseRow: (cells: unknown[]) => TRow;
 };
@@ -98,7 +99,7 @@ function getSheet(sheetName: string): GoogleAppsScript.Spreadsheet.Sheet {
 
   const sheet = spreadsheet.getSheetByName(sheetName);
   if (!sheet) {
-    throw new Error(`Sheet not found: "${sheetName}"`);
+    throw new Error(`Sheet not found: "${sheetName}". Run setup from the Apps Script editor to create it.`);
   }
 
   return sheet;

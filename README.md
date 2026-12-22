@@ -10,23 +10,9 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Setup
 
-### 1. Gmail
+### 1. Script
 
-Create a label named exactly `Job-Applications`. Apply it to job-application emails, by hand or with a Gmail filter.
-
-### 2. Spreadsheet
-
-Create a Google Sheet with three tabs. Row 1 is a header row; the script reads and writes from row 2. Column order matters, header text does not.
-
-| Tab | Columns A → |
-|---|---|
-| `Email Log` | Date, Company, Role, Subject, Status, Sender, Link, Thread ID |
-| `Applications` | First Date, Latest Date, Company, Role, Highest Stage, Status, Message Count, Latest Subject, Link, Thread ID |
-| `Status History` | Company, Role, From Status, To Status, Date, Source |
-
-### 3. Script
-
-Open the sheet → **Extensions → Apps Script**. Copy the script ID from **Project Settings**, then:
+Create a Google Sheet, open **Extensions → Apps Script**, and copy the script ID from **Project Settings**. Then:
 
 ```sh
 pnpm install
@@ -38,16 +24,32 @@ pnpm push
 
 `pnpm push` compiles `src/` to `dist/` and uploads it.
 
-Set `timeZone` in [src/appsscript.json](src/appsscript.json) to yours (it is `Asia/Jerusalem`). Dates in the sheet use it.
-
-### 4. Setup
+### 2. Run setup
 
 In the Apps Script editor, run `setup` once by hand. It asks for Gmail, Sheets and trigger permissions, then:
 
+- creates the Gmail label `Job-Applications` if it doesn't exist
+- creates any missing tab (`Email Log`, `Applications`, `Status History`) with a header row, and on a fresh sheet deletes the empty default tab. Existing tabs are not changed. Column order matters, header text does not.
 - replaces this project's triggers with an hourly `main` (the Sync run) and an `onStatusEdit` edit trigger, which logs manual Status edits on the Applications tab to Status History
 - adds the Status dropdown (`Applied, Hold, Interview, Offer, Rejected`) to the Applications **Status** column. Other values are ignored by the Status History log.
 
 Rerun `setup` if you add rows past the sheet's current size, so the new rows get the dropdown.
+
+### 3. Label your emails
+
+Apply the label by hand, or with a Gmail filter (**Settings → Filters → Create a new filter**, "Has the words"), for example:
+
+```text
+"thank you for applying" OR "your application" OR "application received"
+```
+
+### Settings
+
+All optional, set in **Project Settings → Script Properties**:
+
+- `LABEL_NAME`: the Gmail label to sync. Default `Job-Applications`. Rerun `setup` after changing it.
+
+Dates use the spreadsheet's time zone (**File → Settings**).
 
 ## How it works
 

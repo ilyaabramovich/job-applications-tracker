@@ -124,12 +124,24 @@ function toCellString(value: unknown): string {
   return value == null ? '' : String(value);
 }
 
-/** A date column with number format returns days since 1899-12-30, in the sheet's time zone. */
+/** Days from the Sheets serial date epoch (1899-12-30) to the Unix epoch. */
+const SERIAL_TO_UNIX_DAYS = 25_569;
+const WALL_CLOCK_FORMAT = "yyyy-MM-dd'T'HH:mm:ss";
+let spreadsheetTimeZone: string | undefined;
+
+/**
+ * A date column with number format returns days since 1899-12-30 as wall-clock time in the
+ * spreadsheet's time zone, so it is read in that zone, whatever the script's own time zone is.
+ */
 function toCellDate(value: unknown): SheetDate | string {
   if (typeof value === 'number') {
-    const days = Math.floor(value);
-    // Local-time constructor: assumes the script and sheet time zones match.
-    return new Date(1899, 11, 30 + days, 0, 0, Math.round((value - days) * 86_400));
+    spreadsheetTimeZone ??= SpreadsheetApp.getActiveSpreadsheet()?.getSpreadsheetTimeZone() ?? 'Etc/UTC';
+    const wallClock = new Date(Math.round((value - SERIAL_TO_UNIX_DAYS) * 86_400) * 1000);
+    return Utilities.parseDate(
+      Utilities.formatDate(wallClock, 'Etc/UTC', WALL_CLOCK_FORMAT),
+      spreadsheetTimeZone,
+      WALL_CLOCK_FORMAT,
+    );
   }
   return value instanceof Date ? value : toCellString(value);
 }
@@ -200,21 +212,26 @@ function parseStatusHistoryRow(cells: unknown[]): StatusHistoryRow {
 
 const EMAIL_LOG_TABLE: TableSpec<EmailLogRow> = {
   sheetName: 'Email Log',
+  columnNames: EMAIL_LOG_COLUMN_NAMES,
   columnCount: EMAIL_LOG_COLUMNS.COUNT,
   parseRow: parseEmailLogRow,
 };
 
 const APPLICATIONS_TABLE: TableSpec<ApplicationRow> = {
   sheetName: 'Applications',
+  columnNames: APPLICATIONS_COLUMN_NAMES,
   columnCount: APPLICATIONS_COLUMNS.COUNT,
   parseRow: parseApplicationRow,
 };
 
 const STATUS_HISTORY_TABLE: TableSpec<StatusHistoryRow> = {
   sheetName: 'Status History',
+  columnNames: STATUS_HISTORY_COLUMN_NAMES,
   columnCount: STATUS_HISTORY_COLUMNS.COUNT,
   parseRow: parseStatusHistoryRow,
 };
+
+const ALL_TABLES = [EMAIL_LOG_TABLE, APPLICATIONS_TABLE, STATUS_HISTORY_TABLE];
 
 /**
  * Builds a row tuple from named values, so cells can't be put in the wrong column.

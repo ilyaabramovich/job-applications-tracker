@@ -10,9 +10,7 @@ function main(): void {
  */
 function fullResync(): void {
   const ran = withScriptLock('fullResync', () => {
-    for (const sheetName of [EMAIL_LOG_TABLE, APPLICATIONS_TABLE, STATUS_HISTORY_TABLE].map(
-      (t) => t.sheetName,
-    )) {
+    for (const { sheetName } of ALL_TABLES) {
       const sheet = getSheet(sheetName);
       const lastRow = sheet.getLastRow();
       if (lastRow >= FIRST_DATA_ROW) {

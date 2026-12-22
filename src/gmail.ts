@@ -1,6 +1,14 @@
-const LABEL_NAME = 'Job-Applications';
+const DEFAULT_LABEL_NAME = 'Job-Applications';
+const LABEL_NAME_PROPERTY = 'LABEL_NAME';
 const THREADS_PAGE_SIZE = 500;
 const SEARCH_OVERLAP_SECONDS = 300;
+
+/** The Gmail label to sync: script property LABEL_NAME, or Job-Applications when it is unset or blank. */
+function getLabelName(): string {
+  return (
+    PropertiesService.getScriptProperties().getProperty(LABEL_NAME_PROPERTY)?.trim() || DEFAULT_LABEL_NAME
+  );
+}
 
 /**
  * Lists labelled Threads with a message since `sinceMs` (all of them when `sinceMs` is 0), newest first.
@@ -8,7 +16,9 @@ const SEARCH_OVERLAP_SECONDS = 300;
  */
 function listThreadsSince(sinceMs: number): GoogleAppsScript.Gmail.GmailThread[] {
   const afterSeconds = Math.max(0, Math.floor(sinceMs / 1000) - SEARCH_OVERLAP_SECONDS);
-  const searchQuery = sinceMs > 0 ? `label:${LABEL_NAME} after:${afterSeconds}` : `label:${LABEL_NAME}`;
+  // Gmail search writes spaces in a label name as dashes.
+  const label = `label:${getLabelName().replace(/\s+/g, '-')}`;
+  const searchQuery = sinceMs > 0 ? `${label} after:${afterSeconds}` : label;
 
   const threads: GoogleAppsScript.Gmail.GmailThread[] = [];
   for (let start = 0; ; start += THREADS_PAGE_SIZE) {

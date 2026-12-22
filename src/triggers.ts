@@ -1,9 +1,42 @@
+/** Header text for a column name: `THREAD_ID` -> `Thread ID`. Only for people: the script reads columns by position. */
+function toHeaderText(columnName: string): string {
+  return columnName
+    .split('_')
+    .map((word) => (word === 'ID' ? word : word.charAt(0) + word.slice(1).toLowerCase()))
+    .join(' ');
+}
+
 /**
- * One-time setup, run by hand from the Apps Script editor. Replaces every trigger of this project
- * with an hourly Sync run and the installable edit trigger, and puts the Status dropdown on the
- * Applications sheet. Safe to rerun.
+ * Creates the Gmail label and any missing tab (with a header row). On a fresh spreadsheet it also
+ * deletes the empty default tab, whatever its locale calls it. Existing tabs are never changed.
+ */
+function createMissingStructure(): void {
+  const labelName = getLabelName();
+  if (!GmailApp.getUserLabelByName(labelName)) GmailApp.createLabel(labelName);
+
+  const spreadsheet = SpreadsheetApp.getActive();
+  const tableNames = ALL_TABLES.map((t) => t.sheetName);
+  let inserted = false;
+  for (const { sheetName, columnNames } of ALL_TABLES) {
+    if (spreadsheet.getSheetByName(sheetName)) continue;
+    spreadsheet.insertSheet(sheetName).appendRow(columnNames.map(toHeaderText));
+    inserted = true;
+  }
+  if (!inserted) return;
+  for (const sheet of spreadsheet.getSheets()) {
+    if (!tableNames.includes(sheet.getName()) && sheet.getLastRow() === 0 && sheet.getLastColumn() === 0) {
+      spreadsheet.deleteSheet(sheet);
+    }
+  }
+}
+
+/**
+ * One-time setup, run by hand from the Apps Script editor. Creates the Gmail label and any missing
+ * tab, replaces every trigger of this project with an hourly Sync run and the installable edit
+ * trigger, and puts the Status dropdown on the Applications sheet. Safe to rerun.
  */
 function setup(): void {
+  createMissingStructure();
   for (const trigger of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(trigger);
   ScriptApp.newTrigger('main').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
