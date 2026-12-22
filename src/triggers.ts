@@ -42,20 +42,12 @@ function setup(): void {
   ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
 
   const sheet = getSheet(APPLICATIONS_TABLE.sheetName);
-  try {
-    // ponytail: covers the sheet's current rows only; rerun setup if the sheet grows past them.
-    sheet
-      .getRange(FIRST_DATA_ROW, APPLICATIONS_COLUMNS.STATUS + 1, sheet.getMaxRows() - FIRST_DATA_ROW + 1, 1)
-      .setDataValidation(
-        SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(STATUS_RANK)).build(),
-      );
-  } catch (error) {
-    // Sheets refuses data validation on a typed column of a table, which has its own dropdown.
-    console.warn(
-      `setup: Status dropdown not set (${String(error)}). If Applications is a table, set the Status ` +
-        `column's type to Dropdown with: ${Object.keys(STATUS_RANK).join(', ')}`,
+  // ponytail: covers the sheet's current rows only; rerun setup if the sheet grows past them.
+  sheet
+    .getRange(FIRST_DATA_ROW, APPLICATIONS_COLUMNS.STATUS + 1, sheet.getMaxRows() - FIRST_DATA_ROW + 1, 1)
+    .setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(STATUS_RANK)).build(),
     );
-  }
 }
 
 /**
