@@ -4,6 +4,7 @@
   "description": "Google Apps Script that turns labelled Gmail job-application threads into a Google Sheet tracker",
   "scripts": {
     "build": "rm -rf dist && tsc && cp src/appsscript.json dist/ && (cp src/*.html dist/ 2>/dev/null || true)",
+    "test": "pnpm build && node --test test/*.test.mjs",
     "push": "pnpm build && clasp push --force",
     "watch": "clasp push --watch",
     "pull": "clasp pull",

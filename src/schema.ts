@@ -124,13 +124,22 @@ function toCellString(value: unknown): string {
   return value == null ? '' : String(value);
 }
 
+/** A date column with number format returns days since 1899-12-30, in the sheet's time zone. */
 function toCellDate(value: unknown): SheetDate | string {
+  if (typeof value === 'number') {
+    const days = Math.floor(value);
+    // Local-time constructor: assumes the script and sheet time zones match.
+    return new Date(1899, 11, 30 + days, 0, 0, Math.round((value - days) * 86_400));
+  }
   return value instanceof Date ? value : toCellString(value);
 }
 
 function toCellNumber(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  // Only numbers and numeric text: Number() would also turn a Date into epoch ms.
+  const n = typeof value === 'string' ? Number(value) : value;
+  if (typeof n === 'number' && Number.isFinite(n)) return n;
+  Logger.log(`WARN: expected a number in a cell, got "${String(value)}", using 0`);
+  return 0;
 }
 
 /**
