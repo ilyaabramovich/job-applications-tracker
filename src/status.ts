@@ -19,7 +19,7 @@ type ApplicationStatus = keyof typeof STATUS_RANK;
  */
 function parseApplicationStatus(value: unknown): ApplicationStatus {
   if (isApplicationStatus(value)) return value;
-  if (value) Logger.log(`WARN: "${String(value)}" is not a Status, treating it as Applied`);
+  if (value) console.warn(`"${String(value)}" is not a Status, treating it as Applied`);
   return 'Applied';
 }
 

@@ -24,8 +24,6 @@ Create a Google Sheet with three tabs. Row 1 is a header row; the script reads a
 | `Applications` | First Date, Latest Date, Company, Role, Highest Stage, Status, Message Count, Latest Subject, Link, Thread ID |
 | `Status History` | Company, Role, From Status, To Status, Date, Source |
 
-Optional: add a dropdown (Data → Data validation) on the Applications **Status** column with `Applied, Hold, Interview, Offer, Rejected`. Other values are ignored by the Status History log.
-
 ### 3. Script
 
 Open the sheet → **Extensions → Apps Script**. Copy the script ID from **Project Settings**, then:
@@ -42,16 +40,14 @@ pnpm push
 
 Set `timeZone` in [src/appsscript.json](src/appsscript.json) to yours (it is `Asia/Jerusalem`). Dates in the sheet use it.
 
-### 4. Trigger
+### 4. Setup
 
-In the Apps Script editor → **Triggers** → **Add Trigger**:
+In the Apps Script editor, run `setup` once by hand. It asks for Gmail, Sheets and trigger permissions, then:
 
-- Function: `main`
-- Event source: Time-driven, e.g. every hour
+- replaces this project's triggers with an hourly `main` (the Sync run) and an `onStatusEdit` edit trigger, which logs manual Status edits on the Applications tab to Status History
+- adds the Status dropdown (`Applied, Hold, Interview, Offer, Rejected`) to the Applications **Status** column. Other values are ignored by the Status History log.
 
-Run `main` once by hand first to grant Gmail and Sheets permissions.
-
-`onEdit` needs no setup. It is a simple trigger that logs manual Status edits on the Applications tab to Status History.
+Rerun `setup` if you add rows past the sheet's current size, so the new rows get the dropdown.
 
 ## How it works
 
