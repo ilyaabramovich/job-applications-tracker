@@ -69,11 +69,11 @@ class MergeLedger {
   constructor(existing: ExistingRows) {
     existing.emailLog.forEach((row, rowIndex) => {
       const threadId = row[EMAIL_LOG_COLUMNS.THREAD_ID];
-      if (threadId) this.emailLogByThreadId.set(threadId, { rowIndex, row: [...row] as EmailLogRow });
+      if (threadId) this.emailLogByThreadId.set(threadId, { rowIndex, row: [...row] });
     });
 
     existing.applications.forEach((row, rowIndex) => {
-      const application: TrackedRow<ApplicationRow> = { rowIndex, row: [...row] as ApplicationRow };
+      const application: TrackedRow<ApplicationRow> = { rowIndex, row: [...row] };
       const key = buildApplicationKey(row[APPLICATIONS_COLUMNS.COMPANY], row[APPLICATIONS_COLUMNS.ROLE]);
       const threadId = row[APPLICATIONS_COLUMNS.THREAD_ID];
       if (key) this.applicationByKey.set(key, application);

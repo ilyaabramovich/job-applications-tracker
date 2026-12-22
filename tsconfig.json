@@ -5,7 +5,16 @@
     "types": ["google-apps-script"],
     "outDir": "dist",
     "rootDir": "src",
-    "strict": true
+    // No import/export: Apps Script files share one global scope.
+    "moduleDetection": "legacy",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
