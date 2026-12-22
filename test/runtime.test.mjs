@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const DIST = new URL('../dist/', import.meta.url);
 
-function load(props = {}) {
+function load(props = {}, messagesPerThread = (message) => [message]) {
   const queries = [];
   const logs = [];
   const message = {
@@ -26,7 +26,7 @@ function load(props = {}) {
     Logger: { log: (text) => logs.push(text) },
     GmailApp: {
       search: (query) => (queries.push(query), [thread]),
-      getMessagesForThreads: (threads) => threads.map(() => [message]),
+      getMessagesForThreads: (threads) => threads.map(() => messagesPerThread(message)),
     },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -93,4 +93,17 @@ test('unknown Status falls back to Applied with a warning; blank falls back sile
   assert.equal(warnings(logs).length, 0);
   assert.equal(context.parseApplicationStatus('Ghosted'), 'Applied');
   assert.match(warnings(logs)[0], /Ghosted/);
+});
+
+test('a thread Gmail returns no message list for is skipped with a warning', () => {
+  const { context, logs } = load({}, () => undefined);
+  context.main();
+  assert.match(warnings(logs)[0], /t1 has no messages/);
+});
+
+test('row indices are grouped into contiguous ranges', () => {
+  const group = (indices) => JSON.stringify(load().context.groupContiguousRanges(indices));
+  assert.equal(group([]), '[]');
+  assert.equal(group([4]), '[[4,4]]');
+  assert.equal(group([7, 2, 0, 1, 2, 8, 10]), '[[0,2],[7,8],[10,10]]');
 });

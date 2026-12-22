@@ -355,11 +355,12 @@ function extractCompanyFromDomain(sender: string): string {
   }
 
   const domainWithoutSuffix = domainPart.replace(REGEX.company.publicSuffix, '');
-  const domainTokens = domainWithoutSuffix
+  const companyToken = domainWithoutSuffix
     .split('.')
-    .filter((token) => token && !IGNORED_DOMAIN_TOKENS.has(token));
+    .filter((token) => token && !IGNORED_DOMAIN_TOKENS.has(token))
+    .pop();
 
-  return domainTokens.length > 0 ? formatCompanySlug(domainTokens[domainTokens.length - 1]) : '';
+  return companyToken ? formatCompanySlug(companyToken) : '';
 }
 
 /**

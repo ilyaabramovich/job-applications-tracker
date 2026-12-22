@@ -54,7 +54,7 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
     // One bulk read per batch instead of a getMessages() call per Thread.
     const messagesByThread = GmailApp.getMessagesForThreads(changed);
     changed.forEach((thread, i) => {
-      const snapshot = toThreadSnapshot(thread, messagesByThread[i]);
+      const snapshot = toThreadSnapshot(thread, messagesByThread[i] ?? []);
       if (!snapshot) {
         Logger.log(`WARN: runSync: thread ${thread.getId()} has no messages, skipping`);
         return;
@@ -92,7 +92,7 @@ function keepStatusEditsMadeDuringSync(
   const STATUS = APPLICATIONS_COLUMNS.STATUS;
   for (const [rowIndex, row] of updated) {
     const current = now[rowIndex]?.[STATUS];
-    if (current !== undefined && current !== before[rowIndex][STATUS]) row[STATUS] = current;
+    if (current !== undefined && current !== before[rowIndex]?.[STATUS]) row[STATUS] = current;
   }
 }
 

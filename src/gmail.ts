@@ -29,10 +29,9 @@ function toThreadSnapshot(
   thread: GoogleAppsScript.Gmail.GmailThread,
   messages: GoogleAppsScript.Gmail.GmailMessage[],
 ): ThreadSnapshot | null {
-  if (messages.length === 0) return null;
-
   const firstMessage = messages[0];
   const latestMessage = messages[messages.length - 1];
+  if (!firstMessage || !latestMessage) return null;
 
   const subject = (firstMessage.getSubject() || '').trim();
   const sender = (firstMessage.getFrom() || '').trim();
@@ -64,8 +63,7 @@ function detectThreadStatus(
   firstBody: string,
   latestBody: string,
 ): ApplicationStatus {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
+  for (const [i, message] of [...messages.entries()].reverse()) {
     const body = i === messages.length - 1 ? latestBody : i === 0 ? firstBody : message.getPlainBody() || '';
     const text = `${message.getSubject() || ''} ${body}`.trim();
     const status = detectStatus(text);

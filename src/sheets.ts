@@ -50,7 +50,9 @@ function openTable<TRow extends unknown[]>(spec: TableSpec<TRow>): Table<TRow> {
     },
 
     readRow(rowIndex) {
-      return parseRow(sheet.getRange(rowIndex + FIRST_DATA_ROW, 1, 1, columnCount).getValues()[0]);
+      const cells = sheet.getRange(rowIndex + FIRST_DATA_ROW, 1, 1, columnCount).getValues()[0];
+      if (!cells) throw new Error(`No row at index ${rowIndex} in "${spec.sheetName}"`);
+      return parseRow(cells);
     },
 
     write({ updated, appended }) {
@@ -72,17 +74,13 @@ function openTable<TRow extends unknown[]>(spec: TableSpec<TRow>): Table<TRow> {
  * Deduplicates, sorts, and merges consecutive integers into inclusive [start, end] ranges.
  */
 function groupContiguousRanges(indices: number[]): IndexRange[] {
-  if (indices.length === 0) return [];
-
   const sorted = [...new Set(indices)].sort((a, b) => a - b);
+  const ranges: IndexRange[] = [];
 
-  const ranges: IndexRange[] = [[sorted[0], sorted[0]]];
-
-  for (let i = 1; i < sorted.length; i++) {
-    const current = sorted[i];
+  for (const current of sorted) {
     const lastRange = ranges[ranges.length - 1];
 
-    if (current === lastRange[1] + 1) {
+    if (lastRange && current === lastRange[1] + 1) {
       lastRange[1] = current;
     } else {
       ranges.push([current, current]);
