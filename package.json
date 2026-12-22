@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "description": "Google Apps Script that turns labelled Gmail job-application threads into a Google Sheet tracker",
   "scripts": {
-    "build": "rm -rf dist && tsc && cp src/appsscript.json dist/ && (cp src/*.html dist/ 2>/dev/null || true)",
+    "check:globals": "! grep -nE '^[[:space:]]*(import|export)[[:space:]{*]' src/*.ts",
+    "build": "pnpm check:globals && rm -rf dist && tsc && cp src/appsscript.json dist/ && (cp src/*.html dist/ 2>/dev/null || true)",
     "test": "pnpm build && node --test test/*.test.mjs",
     "push": "pnpm build && clasp push --force",
-    "watch": "clasp push --watch",
+    "watch": "pnpm build && (tsc --watch --preserveWatchOutput --noEmitOnError & trap \"kill $!\" EXIT INT TERM; clasp push --watch)",
     "pull": "clasp pull",
     "open": "clasp open-script",
     "format": "prettier --write src",
