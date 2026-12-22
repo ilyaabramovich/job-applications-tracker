@@ -31,8 +31,8 @@ type MergeResult = {
 };
 
 type ExistingRows = {
-  emailLog: EmailLogRow[];
-  applications: ApplicationRow[];
+  emailLog: readonly Readonly<EmailLogRow>[];
+  applications: readonly Readonly<ApplicationRow>[];
 };
 
 /** A row copy plus where it lives: its data row index, or `null` if it is queued for append. */
@@ -48,7 +48,7 @@ type ApplicationUpdate = Omit<ThreadSnapshot, 'status'> & {
  * Application merge: folds Thread updates (oldest first) into the existing Email Log and
  * Applications rows. Pure: inputs are not mutated; returns the row changes to write.
  */
-function mergeThreads(existing: ExistingRows, threads: ThreadUpdate[]): MergeResult {
+function mergeThreads(existing: ExistingRows, threads: readonly ThreadUpdate[]): MergeResult {
   const ledger = new MergeLedger(existing);
   for (const snapshot of threads) ledger.merge(snapshot);
   return ledger.result();

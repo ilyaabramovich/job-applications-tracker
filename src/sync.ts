@@ -86,8 +86,8 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
  */
 function keepStatusEditsMadeDuringSync(
   updated: Map<number, ApplicationRow>,
-  before: ApplicationRow[],
-  now: ApplicationRow[],
+  before: readonly Readonly<ApplicationRow>[],
+  now: readonly Readonly<ApplicationRow>[],
 ): void {
   const STATUS = APPLICATIONS_COLUMNS.STATUS;
   for (const [rowIndex, row] of updated) {

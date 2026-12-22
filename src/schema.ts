@@ -113,8 +113,8 @@ type ApplicationRow = RowOf<typeof APPLICATIONS_COLUMN_NAMES, ApplicationShape>;
 type StatusHistoryShape = {
   COMPANY: string;
   ROLE: string;
-  FROM_STATUS: string;
-  TO_STATUS: string;
+  FROM_STATUS: ApplicationStatus;
+  TO_STATUS: ApplicationStatus;
   DATE: SheetDate | string;
   SOURCE: StatusHistorySource;
 };
@@ -189,8 +189,8 @@ function parseStatusHistoryRow(cells: unknown[]): StatusHistoryRow {
     {
       COMPANY: toCellString,
       ROLE: toCellString,
-      FROM_STATUS: toCellString,
-      TO_STATUS: toCellString,
+      FROM_STATUS: parseApplicationStatus,
+      TO_STATUS: parseApplicationStatus,
       DATE: toCellDate,
       // Only this script writes the Source column.
       SOURCE: (value) => toCellString(value) as StatusHistorySource,
