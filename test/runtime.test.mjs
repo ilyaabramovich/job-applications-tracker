@@ -33,19 +33,7 @@ function load(props = {}, messagesPerThread = (message) => [message]) {
       getMessagesForThreads: (threads) => threads.map(() => messagesPerThread(message)),
     },
     SpreadsheetApp: {
-      getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => 'Asia/Tokyo' }),
-    },
-    // Only the "yyyy-MM-dd'T'HH:mm:ss" pattern the script uses.
-    Utilities: {
-      formatDate: (date, timeZone) => {
-        assert.equal(timeZone, 'Etc/UTC');
-        return date.toISOString().slice(0, 19);
-      },
-      parseDate: (text, timeZone) => {
-        const asUtc = Date.parse(`${text}Z`);
-        const zoned = new Date(asUtc).toLocaleString('sv-SE', { timeZone }).replace(' ', 'T');
-        return new Date(asUtc - (Date.parse(`${zoned}Z`) - asUtc));
-      },
+      getActiveSpreadsheet: () => ({ getSheetByName: () => sheet }),
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: {
@@ -101,10 +89,11 @@ test('missing Last sync time reads everything without a warning', () => {
   assert.equal(warnings(logs).length, 0);
 });
 
-test("date cells: serial numbers are read in the spreadsheet's time zone, other values are unchanged", () => {
-  const { toCellDate } = load().context;
-  // 45000 is 2023-03-15 in Sheets; .5 is noon, in Tokyo (UTC+9).
-  assert.equal(toCellDate(45000.5).toISOString(), '2023-03-15T03:00:00.000Z');
+test('date cells: a number is treated as missing with a warning, other values are unchanged', () => {
+  const { context, logs } = load();
+  const { toCellDate } = context;
+  assert.equal(toCellDate(45000.5), '');
+  assert.equal(warnings(logs).length, 1);
   const date = new Date();
   assert.equal(toCellDate(date), date);
   assert.equal(toCellDate(''), '');

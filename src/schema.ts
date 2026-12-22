@@ -124,26 +124,17 @@ function toCellString(value: unknown): string {
   return value == null ? '' : String(value);
 }
 
-/** Days from the Sheets serial date epoch (1899-12-30) to the Unix epoch. */
-const SERIAL_TO_UNIX_DAYS = 25_569;
-const WALL_CLOCK_FORMAT = "yyyy-MM-dd'T'HH:mm:ss";
-let spreadsheetTimeZone: string | undefined;
-
 /**
- * A date column with number format returns days since 1899-12-30 as wall-clock time in the
- * spreadsheet's time zone, so it is read in that zone, whatever the script's own time zone is.
+ * A number in a date cell means someone set the column's format to Number. Treated as missing:
+ * Gmail has the real date, and the next sync that touches the row writes it.
  */
 function toCellDate(value: unknown): SheetDate | string {
+  if (value instanceof Date) return value;
   if (typeof value === 'number') {
-    spreadsheetTimeZone ??= SpreadsheetApp.getActiveSpreadsheet()?.getSpreadsheetTimeZone() ?? 'Etc/UTC';
-    const wallClock = new Date(Math.round((value - SERIAL_TO_UNIX_DAYS) * 86_400) * 1000);
-    return Utilities.parseDate(
-      Utilities.formatDate(wallClock, 'Etc/UTC', WALL_CLOCK_FORMAT),
-      spreadsheetTimeZone,
-      WALL_CLOCK_FORMAT,
-    );
+    console.warn(`expected a date in a cell, got number ${value}; the next sync rewrites it from Gmail`);
+    return '';
   }
-  return value instanceof Date ? value : toCellString(value);
+  return toCellString(value);
 }
 
 function toCellNumber(value: unknown): number {
