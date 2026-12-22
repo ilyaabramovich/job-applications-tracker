@@ -1,8 +1,27 @@
 /**
- * Simple trigger that logs manual status edits in the Applications sheet
- * to the Status History sheet.
+ * One-time setup, run by hand from the Apps Script editor. Replaces every trigger of this project
+ * with an hourly Sync run and the installable edit trigger, and puts the Status dropdown on the
+ * Applications sheet. Safe to rerun.
  */
-function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
+function setup(): void {
+  for (const trigger of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(trigger);
+  ScriptApp.newTrigger('main').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+
+  const sheet = getSheet(APPLICATIONS_TABLE.sheetName);
+  // ponytail: covers the sheet's current rows only; rerun setup if the sheet grows past them.
+  sheet
+    .getRange(FIRST_DATA_ROW, APPLICATIONS_COLUMNS.STATUS + 1, sheet.getMaxRows() - FIRST_DATA_ROW + 1, 1)
+    .setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(STATUS_RANK)).build(),
+    );
+}
+
+/**
+ * Installable edit trigger (created by `setup`) that logs manual status edits in the Applications
+ * sheet to the Status History sheet. Not named onEdit: a simple trigger would fire as well and log twice.
+ */
+function onStatusEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   if (!event) return;
   const { range, value, oldValue } = event;
   if (!range || range.getNumRows() > 1 || range.getNumColumns() > 1) return;
@@ -19,16 +38,15 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
   const toStatus = typeof value === 'string' ? value.trim() : String(value ?? '');
   if (!toStatus) return;
   if (!isApplicationStatus(toStatus)) {
-    Logger.log(`WARN: onEdit: "${toStatus}" is not a Status, not recording it`);
+    console.warn(`onStatusEdit: "${toStatus}" is not a Status, not recording it`);
     return;
   }
 
   // Wait out a running Sync run, so this row's write and the Status History append don't interleave with its writes.
-  // ponytail: simple triggers stop at 30s, so an edit during a longer Sync run is not recorded;
-  // switch onEdit to an installable trigger (6 min limit) if that bites.
+  // 5 min is LockService's longest wait, and fits the installable trigger's 6 min run limit.
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(25_000)) {
-    Logger.log(`WARN: onEdit: a sync holds the lock, "${toStatus}" not recorded in Status History`);
+  if (!lock.tryLock(5 * 60_000)) {
+    console.warn(`onStatusEdit: a sync holds the lock, "${toStatus}" not recorded in Status History`);
     return;
   }
 
@@ -61,7 +79,7 @@ function onEdit(event?: GoogleAppsScript.Events.SheetsOnEdit): void {
     });
 
     openTable(STATUS_HISTORY_TABLE).append([historyRow]);
-    Logger.log(`onEdit: "${company} | ${role}" ${transition.fromStatus} -> ${transition.toStatus}`);
+    console.log(`onStatusEdit: "${company} | ${role}" ${transition.fromStatus} -> ${transition.toStatus}`);
   } finally {
     lock.releaseLock();
   }
