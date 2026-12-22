@@ -22,11 +22,13 @@ function listThreadsSince(sinceMs: number): GoogleAppsScript.Gmail.GmailThread[]
 }
 
 /**
- * Reads a Gmail thread into a plain ThreadSnapshot, parsing company, role and status.
+ * Reads a Gmail thread and its messages into a plain ThreadSnapshot, parsing company, role and status.
  * Returns `null` for a thread with no messages.
  */
-function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSnapshot | null {
-  const messages = thread.getMessages();
+function toThreadSnapshot(
+  thread: GoogleAppsScript.Gmail.GmailThread,
+  messages: GoogleAppsScript.Gmail.GmailMessage[],
+): ThreadSnapshot | null {
   if (messages.length === 0) return null;
 
   const firstMessage = messages[0];
@@ -34,16 +36,15 @@ function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSna
 
   const subject = (firstMessage.getSubject() || '').trim();
   const sender = (firstMessage.getFrom() || '').trim();
-  const bodyForRole =
-    firstMessage === latestMessage
-      ? firstMessage.getPlainBody() || ''
-      : `${firstMessage.getPlainBody() || ''} ${latestMessage.getPlainBody() || ''}`;
+  const firstBody = firstMessage.getPlainBody() || '';
+  const latestBody = firstMessage === latestMessage ? firstBody : latestMessage.getPlainBody() || '';
+  const bodyForRole = firstMessage === latestMessage ? firstBody : `${firstBody} ${latestBody}`;
 
   return {
     threadId: thread.getId(),
     company: extractCompany(sender, subject),
     role: extractRole(subject, bodyForRole),
-    status: detectThreadStatus(messages),
+    status: detectThreadStatus(messages, firstBody, latestBody),
     firstDate: firstMessage.getDate(),
     latestDate: latestMessage.getDate(),
     latestSubject: (latestMessage.getSubject() || subject).trim(),
@@ -55,12 +56,18 @@ function toThreadSnapshot(thread: GoogleAppsScript.Gmail.GmailThread): ThreadSna
 
 /**
  * Scans messages in a thread from newest to oldest and returns the latest
- * non-'Applied' status, defaulting to 'Applied'.
+ * non-'Applied' status, defaulting to 'Applied'. Takes the first and latest bodies,
+ * already read for the role, so only the messages in between are read here.
  */
-function detectThreadStatus(messages: GoogleAppsScript.Gmail.GmailMessage[]): ApplicationStatus {
+function detectThreadStatus(
+  messages: GoogleAppsScript.Gmail.GmailMessage[],
+  firstBody: string,
+  latestBody: string,
+): ApplicationStatus {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
-    const text = `${message.getSubject() || ''} ${message.getPlainBody() || ''}`.trim();
+    const body = i === messages.length - 1 ? latestBody : i === 0 ? firstBody : message.getPlainBody() || '';
+    const text = `${message.getSubject() || ''} ${body}`.trim();
     const status = detectStatus(text);
     if (status !== 'Applied') return status;
   }

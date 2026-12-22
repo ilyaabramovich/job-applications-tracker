@@ -7,6 +7,9 @@ const LAST_SYNC_PROPERTY = 'LAST_SYNC_MS';
  */
 const SYNC_TIME_BUDGET_MS = 4 * 60_000;
 
+/** Threads read per bulk Gmail call. The time budget is checked between batches, so keep it small. */
+const THREAD_BATCH_SIZE = 50;
+
 type SyncRun = {
   changes: MergeResult;
   /** The Last sync time to store for the next Sync run. */
@@ -28,41 +31,45 @@ function runSync(existing: ExistingRows, lastSyncMs: number): SyncRun {
   let nextSyncMs = lastSyncMs;
   let skipped = 0;
 
-  for (let i = 0; i < threads.length; i++) {
+  for (let start = 0; start < threads.length; start += THREAD_BATCH_SIZE) {
     // Out of time: keep what's read. Threads go oldest first, so nextSyncMs is a safe checkpoint
     // and the next Sync run picks up the rest.
     if (Date.now() > deadlineMs) {
-      Logger.log(`WARN: runSync: time budget used, ${threads.length - i} thread(s) left for the next run`);
+      Logger.log(
+        `WARN: runSync: time budget used, ${threads.length - start} thread(s) left for the next run`,
+      );
       break;
     }
 
-    const thread = threads[i];
-    const threadId = thread.getId();
-    const isLogged = loggedThreadIds.has(threadId);
-    const lastMessageMs = thread.getLastMessageDate()?.getTime() ?? 0;
-    nextSyncMs = Math.max(nextSyncMs, lastMessageMs);
+    const batch = threads.slice(start, start + THREAD_BATCH_SIZE);
+    // Skip before reading messages: unchanged Threads would cost Gmail quota for no changes.
+    const changed = batch.filter((thread) => {
+      const lastMessageMs = thread.getLastMessageDate()?.getTime() ?? 0;
+      nextSyncMs = Math.max(nextSyncMs, lastMessageMs);
+      return !(loggedThreadIds.has(thread.getId()) && lastSyncMs > 0 && lastMessageMs <= lastSyncMs);
+    });
+    skipped += batch.length - changed.length;
+    if (changed.length === 0) continue;
 
-    // Skip before getMessages(): unchanged Threads would cost Gmail quota for no changes.
-    if (isLogged && lastSyncMs > 0 && lastMessageMs <= lastSyncMs) {
-      skipped++;
-      continue;
-    }
+    // One bulk read per batch instead of a getMessages() call per Thread.
+    const messagesByThread = GmailApp.getMessagesForThreads(changed);
+    changed.forEach((thread, i) => {
+      const snapshot = toThreadSnapshot(thread, messagesByThread[i]);
+      if (!snapshot) {
+        Logger.log(`WARN: runSync: thread ${thread.getId()} has no messages, skipping`);
+        return;
+      }
 
-    const snapshot = toThreadSnapshot(thread);
-    if (!snapshot) {
-      Logger.log(`WARN: runSync: thread ${threadId} has no messages, skipping`);
-      continue;
-    }
+      // A logged Thread's messages up to the Last sync time are already counted.
+      // With no Last sync time there is no way to tell, so count none.
+      const newMessageCount = !loggedThreadIds.has(snapshot.threadId)
+        ? snapshot.messageDates.length
+        : lastSyncMs > 0
+          ? snapshot.messageDates.filter((date) => date.getTime() > lastSyncMs).length
+          : 0;
 
-    // A logged Thread's messages up to the Last sync time are already counted.
-    // With no Last sync time there is no way to tell, so count none.
-    const newMessageCount = !isLogged
-      ? snapshot.messageDates.length
-      : lastSyncMs > 0
-        ? snapshot.messageDates.filter((date) => date.getTime() > lastSyncMs).length
-        : 0;
-
-    updates.push({ ...snapshot, newMessageCount });
+      updates.push({ ...snapshot, newMessageCount });
+    });
   }
 
   return {
