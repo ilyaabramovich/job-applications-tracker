@@ -23,7 +23,11 @@ function load(props = {}, messagesPerThread = (message) => [message]) {
   const sheet = { getLastRow: () => 1, getRange: () => ({ setValues() {} }) };
   const context = vm.createContext({
     Date,
-    Logger: { log: (text) => logs.push(text) },
+    console: {
+      log: (text) => logs.push(text),
+      warn: (text) => logs.push(`WARN: ${text}`),
+      error: (text) => logs.push(`ERROR: ${text}`),
+    },
     GmailApp: {
       search: (query) => (queries.push(query), [thread]),
       getMessagesForThreads: (threads) => threads.map(() => messagesPerThread(message)),
